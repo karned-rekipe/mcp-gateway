@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import time
+
+import pytest
+from authlib.jose import jwt
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from fastmcp.server.auth import RemoteAuthProvider
+from httpx import ASGITransport, AsyncClient
+
+from mcp_gateway.auth import KeycloakJWTVerifier, build_auth_provider
+from mcp_gateway.composition import build_gateway
+from mcp_gateway.config import GatewaySettings
+
+ISSUER = "https://keycloak.example.test/realms/rekipe"
+RESOURCE = "https://rekipe.example.test/mcp-gateway/mcp"
+
+
+@pytest.fixture(scope="module")
+def signing_keys() -> tuple[bytes, bytes]:
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private_pem = private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    public_pem = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    return private_pem, public_pem
+
+
+def _token(private_key: bytes, **overrides: object) -> str:
+    now = int(time.time())
+    claims: dict[str, object] = {
+        "iss": ISSUER,
+        "aud": RESOURCE,
+        "sub": "user-123",
+        "azp": "rekipe-chat",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 300,
+        "scope": "recipes:read planning:write",
+        "realm_access": {"roles": ["rekipe:mcp-access"]},
+    }
+    claims.update(overrides)
+    encoded = jwt.encode({"alg": "RS256"}, claims, private_key)
+    return encoded.decode()
+
+
+def _verifier(public_key: bytes) -> KeycloakJWTVerifier:
+    return KeycloakJWTVerifier(
+        public_key=public_key.decode(),
+        issuer=ISSUER,
+        audience=RESOURCE,
+        algorithm="RS256",
+        required_role="rekipe:mcp-access",
+    )
+
+
+@pytest.mark.asyncio
+async def test_verifier_preserves_incoming_identity_and_scopes(
+    signing_keys: tuple[bytes, bytes],
+) -> None:
+    private_key, public_key = signing_keys
+
+    access_token = await _verifier(public_key).verify_token(_token(private_key))
+
+    assert access_token is not None
+    assert access_token.claims["sub"] == "user-123"
+    assert access_token.scopes == ["recipes:read", "planning:write"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"aud": "https://another-resource.example.test/mcp"},
+        {"realm_access": {"roles": []}},
+        {"sub": ""},
+        {"iat": int(time.time()) + 3600},
+        {"exp": int(time.time()) - 60},
+    ],
+)
+async def test_verifier_rejects_unbound_or_invalid_tokens(
+    signing_keys: tuple[bytes, bytes],
+    overrides: dict[str, object],
+) -> None:
+    private_key, public_key = signing_keys
+
+    assert (
+        await _verifier(public_key).verify_token(_token(private_key, **overrides))
+        is None
+    )
+
+
+def test_provider_uses_validated_gateway_resource() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
+            "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
+            "MCP_GATEWAY_PUBLIC_BASE_URL": (
+                "https://rekipe.example.test/mcp-gateway"
+            ),
+        }
+    )
+
+    provider = build_auth_provider(settings.auth)
+
+    assert isinstance(provider, RemoteAuthProvider)
+    assert str(provider.base_url) == "https://rekipe.example.test/mcp-gateway"
+    assert provider.token_verifier.audience == RESOURCE
+    assert provider.token_verifier.required_role == "rekipe:mcp-access"
+
+
+def test_provider_is_disabled_only_by_explicit_local_setting() -> None:
+    settings = GatewaySettings.from_env({"MCP_GATEWAY_AUTH_DISABLED": "true"})
+
+    assert build_auth_provider(settings.auth) is None
+
+
+@pytest.mark.asyncio
+async def test_protected_gateway_advertises_oauth_resource_metadata() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
+            "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
+            "MCP_GATEWAY_PUBLIC_BASE_URL": (
+                "https://rekipe.example.test/mcp-gateway"
+            ),
+        }
+    )
+    app = build_gateway(settings).http_app(path="/mcp", stateless_http=True)
+    metadata_path = "/.well-known/oauth-protected-resource/mcp-gateway/mcp"
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="https://rekipe.example.test",
+    ) as client:
+        metadata = await client.get(metadata_path)
+        anonymous = await client.post("/mcp", json={})
+
+    assert metadata.status_code == 200
+    assert metadata.json()["resource"] == RESOURCE
+    assert metadata.json()["authorization_servers"] == [ISSUER]
+    assert anonymous.status_code == 401
+    assert "resource_metadata=" in anonymous.headers["www-authenticate"]

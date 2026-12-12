@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import pytest
+
+from mcp_gateway.config import ConfigurationError, GatewaySettings
+
+
+def test_defaults_enable_all_domains() -> None:
+    settings = GatewaySettings.from_env({"MCP_GATEWAY_AUTH_DISABLED": "true"})
+
+    assert settings.host == "127.0.0.1"
+    assert settings.port == 8051
+    assert settings.max_concurrency == 32
+    assert settings.auth.enabled is False
+    assert [item.name for item in settings.downstreams] == [
+        "recipe",
+        "planning",
+        "shopping",
+    ]
+    assert [item.namespace for item in settings.downstreams] == [
+        "recipe",
+        "planning",
+        "shopping",
+    ]
+
+
+def test_enabled_domains_are_configuration_driven() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_DISABLED": "true",
+            "MCP_GATEWAY_ENABLED_DOMAINS": " shopping, recipe ",
+        }
+    )
+
+    assert [item.name for item in settings.downstreams] == ["recipe", "shopping"]
+
+
+@pytest.mark.parametrize(
+    ("variable", "value", "message"),
+    [
+        ("MCP_GATEWAY_ENABLED_DOMAINS", "recipe,unknown", "Unknown"),
+        ("MCP_GATEWAY_ENABLED_DOMAINS", "", "At least one"),
+        ("MCP_GATEWAY_RECIPE_URL", "file:///tmp/mcp", "absolute HTTP"),
+        (
+            "MCP_GATEWAY_RECIPE_URL",
+            "https://user:secret@example.test/mcp",
+            "must not contain credentials",
+        ),
+        ("MCP_GATEWAY_RECIPE_URL", "https://example.test/mcp#fragment", "fragment"),
+        ("MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS", "0", "greater than zero"),
+        ("MCP_GATEWAY_READY_TIMEOUT_SECONDS", "invalid", "must be a number"),
+        ("MCP_GATEWAY_MAX_CONCURRENCY", "0", "greater than zero"),
+        ("MCP_GATEWAY_MAX_CONCURRENCY", "invalid", "must be an integer"),
+        ("MCP_GATEWAY_AUTH_DISABLED", "sometimes", "must be a boolean"),
+        ("MCP_GATEWAY_PORT", "70000", "between 1 and 65535"),
+        ("MCP_GATEWAY_PORT", "invalid", "must be an integer"),
+    ],
+)
+def test_invalid_configuration_is_rejected(
+    variable: str,
+    value: str,
+    message: str,
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        GatewaySettings.from_env(
+            {"MCP_GATEWAY_AUTH_DISABLED": "true", variable: value}
+        )
+
+
+def test_authentication_is_secure_by_default() -> None:
+    with pytest.raises(ConfigurationError, match="AUTH_ISSUER_URL is required"):
+        GatewaySettings.from_env({})
+
+
+def test_oauth_settings_are_validated() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_ISSUER_URL": (
+                "https://keycloak.example.test/realms/rekipe"
+            ),
+            "MCP_GATEWAY_AUTH_JWKS_URI": (
+                "https://keycloak.example.test/realms/rekipe/certs"
+            ),
+            "MCP_GATEWAY_PUBLIC_BASE_URL": "https://rekipe.example.test/mcp-gateway",
+        }
+    )
+
+    assert settings.auth.enabled is True
+    assert settings.auth.audience == "https://rekipe.example.test/mcp-gateway/mcp"
+    assert settings.auth.required_role == "rekipe:mcp-access"
+
+
+def test_urls_can_be_overridden_without_code_changes() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_DISABLED": "true",
+            "MCP_GATEWAY_ENABLED_DOMAINS": "planning",
+            "MCP_GATEWAY_PLANNING_URL": "https://mcp.example.test/planning",
+            "MCP_GATEWAY_PLANNING_READY_URL": "https://mcp.example.test/ready",
+            "MCP_GATEWAY_HOST": "0.0.0.0",
+            "MCP_GATEWAY_PORT": "18051",
+        }
+    )
+
+    assert settings.host == "0.0.0.0"
+    assert settings.port == 18051
+    assert settings.downstreams[0].mcp_url.endswith("/planning")
+    assert settings.downstreams[0].readiness_url.endswith("/ready")
