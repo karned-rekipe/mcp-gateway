@@ -79,7 +79,9 @@ curl -fsS http://127.0.0.1:8051/ready
 | `MCP_GATEWAY_AUTH_REQUIRED_ROLE` | `rekipe:mcp-access` | Required Keycloak realm role |
 
 At least one known domain must remain enabled. URLs only accept HTTP(S) and
-must not contain embedded credentials.
+must not contain embedded credentials. IPv6 listen hosts are bracketed when
+deriving the default public OAuth URL. Readiness applies its own finite bound
+to both HTTP and MCP-listener probes, independently of client factories.
 
 ## Authentication and tenant context
 

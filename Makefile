@@ -17,6 +17,8 @@ security:
 
 complexity:
 	@output=$$($(UV) radon cc mcp_gateway --min C -s); \
+	status=$$?; \
+	if [ $$status -ne 0 ]; then exit $$status; fi; \
 	if [ -n "$$output" ]; then echo "$$output"; exit 1; fi
 
 test:

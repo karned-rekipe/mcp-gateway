@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 import pytest
 
@@ -102,3 +104,29 @@ async def test_readiness_requires_the_mcp_listener(settings: GatewaySettings) ->
     assert {item.error for item in report.downstreams} == {"mcp_unreachable"}
     assert all(item.probe_ready for item in report.downstreams)
     assert not any(item.mcp_reachable for item in report.downstreams)
+
+
+@pytest.mark.asyncio
+async def test_readiness_bounds_hanging_admin_and_socket_probes(
+    settings: GatewaySettings,
+) -> None:
+    async def hanging_handler(_: httpx.Request) -> httpx.Response:
+        await asyncio.Future()
+        raise AssertionError("unreachable")
+
+    async def hanging_socket(_: str, __: int, ___: float) -> None:
+        await asyncio.Future()
+
+    checker = ReadinessChecker(
+        settings,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(hanging_handler),
+            timeout=None,
+        ),
+        socket_probe=hanging_socket,
+    )
+
+    report = await asyncio.wait_for(checker.check(), timeout=0.5)
+
+    assert report.status == "degraded"
+    assert {item.error for item in report.downstreams} == {"timeout+mcp_timeout"}

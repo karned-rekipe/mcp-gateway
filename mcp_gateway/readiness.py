@@ -107,8 +107,11 @@ class ReadinessChecker:
         downstream: DownstreamSettings,
     ) -> tuple[bool, int | None, str | None]:
         try:
-            response = await client.get(downstream.readiness_url)
-        except httpx.TimeoutException:
+            response = await asyncio.wait_for(
+                client.get(downstream.readiness_url),
+                timeout=self._settings.readiness_timeout_seconds,
+            )
+        except (TimeoutError, httpx.TimeoutException):
             return False, None, "timeout"
         except httpx.HTTPError:
             return False, None, "unreachable"
@@ -124,10 +127,13 @@ class ReadinessChecker:
         parsed = urlsplit(downstream.mcp_url)
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         try:
-            await self._socket_probe(
-                parsed.hostname or "",
-                port,
-                self._settings.readiness_timeout_seconds,
+            await asyncio.wait_for(
+                self._socket_probe(
+                    parsed.hostname or "",
+                    port,
+                    self._settings.readiness_timeout_seconds,
+                ),
+                timeout=self._settings.readiness_timeout_seconds,
             )
         except TimeoutError:
             return False, "mcp_timeout"
@@ -137,10 +143,8 @@ class ReadinessChecker:
 
     @staticmethod
     async def _default_socket_probe(host: str, port: int, timeout: float) -> None:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port),
-            timeout=timeout,
-        )
+        del timeout
+        reader, writer = await asyncio.open_connection(host, port)
         del reader
         writer.close()
         await writer.wait_closed()

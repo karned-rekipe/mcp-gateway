@@ -134,3 +134,15 @@ def test_urls_can_be_overridden_without_code_changes() -> None:
     assert settings.port == 18051
     assert settings.downstreams[0].mcp_url.endswith("/planning")
     assert settings.downstreams[0].readiness_url.endswith("/ready")
+
+
+def test_default_public_url_brackets_an_ipv6_listen_address() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_DISABLED": "true",
+            "MCP_GATEWAY_HOST": "::1",
+        }
+    )
+
+    assert settings.host == "::1"
+    assert settings.auth.public_base_url == "http://[::1]:8051"

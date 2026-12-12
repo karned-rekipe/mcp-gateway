@@ -128,7 +128,7 @@ def _auth_settings(
     )
     public_base_url = values.get(
         "MCP_GATEWAY_PUBLIC_BASE_URL",
-        f"http://{host}:{port}",
+        _default_public_base_url(host, port),
     ).rstrip("/")
     _validate_url(public_base_url, variable="MCP_GATEWAY_PUBLIC_BASE_URL")
     resource_url = f"{public_base_url}/mcp"
@@ -221,6 +221,11 @@ def _require_https(value: str, *, variable: str) -> None:
         raise ConfigurationError(
             f"{variable} must use HTTPS when authentication is enabled"
         )
+
+
+def _default_public_base_url(host: str, port: int) -> str:
+    url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    return f"http://{url_host}:{port}"
 
 
 def _positive_int(value: str, *, variable: str) -> int:
