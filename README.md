@@ -90,6 +90,10 @@ role before proxying a request. It neither mints credentials nor widens scopes.
 The broader `REKIPE_AUTH_DISABLED` flag is deliberately ignored. When OAuth is
 enabled, both issuer and JWKS URLs must use HTTPS.
 
+All `mcp.*` and `fastmcp.*` log messages are reduced to a static label before
+handlers run, because SDK DEBUG, WARNING and ERROR paths may contain protocol
+payloads. Request observability comes from the gateway's structured audit log.
+
 For each MCP request the gateway forwards the original bearer token unchanged,
 using only this header allowlist:
 

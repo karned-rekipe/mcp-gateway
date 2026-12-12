@@ -18,6 +18,8 @@ single endpoint. It owns no business model, database, conversation state or LLM.
 - Forward only the explicit header allowlist in `mcp_gateway/request_context.py`.
 - Never log tool arguments, results, bearer tokens or tenant data.
 - Treat resource URIs and downstream exception messages as sensitive input.
+- Keep every `mcp.*` and `fastmcp.*` record payload redacted before handlers;
+  use the gateway audit logger for safe operational metadata.
 - Authentication can only be bypassed with the gateway-specific local flag;
   never inherit another service's bypass. OAuth issuer and JWKS use HTTPS.
 - Never retry a tool call. In particular, a write must execute at most once.

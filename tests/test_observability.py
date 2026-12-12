@@ -111,7 +111,7 @@ async def test_fastmcp_exception_logs_redact_downstream_error_content(
     error_output = capsys.readouterr().err
     assert "tenant-secret" not in error_output
     assert "downstream payload" not in error_output
-    assert "FastMCP component execution failed" in error_output
+    assert "MCP SDK event redacted" in error_output
 
 
 def test_fastmcp_provider_lookup_logs_redact_uri_and_error(
@@ -134,8 +134,7 @@ def test_fastmcp_provider_lookup_logs_redact_uri_and_error(
     assert "business-id" not in error_output
     assert "secret-endpoint" not in error_output
     assert "downstream payload" not in error_output
-    assert "FastMCP component" in error_output
-    assert "execution failed" in error_output
+    assert "MCP SDK event redacted" in error_output
 
 
 @pytest.mark.parametrize(
@@ -155,6 +154,16 @@ def test_fastmcp_provider_lookup_logs_redact_uri_and_error(
             "mcp.client.streamable_http",
             logging.ERROR,
             "Failed to parse malformed response containing bearer-secret",
+        ),
+        (
+            "mcp.shared.session",
+            logging.WARNING,
+            "Malformed notification tenant-secret validation-input",
+        ),
+        (
+            "mcp.server.lowlevel.server",
+            logging.DEBUG,
+            "Received request tenant-secret protocol-payload",
         ),
     ],
 )
@@ -181,4 +190,6 @@ def test_mcp_sdk_protocol_logs_are_fully_redacted(
     assert "business-id" not in output
     assert "downstream-result" not in output
     assert "bearer-secret" not in output
+    assert "validation-input" not in output
+    assert "protocol-payload" not in output
     assert "MCP SDK event redacted" in output

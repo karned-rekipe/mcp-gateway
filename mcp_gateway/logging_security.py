@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 _SENSITIVE_LOG_PREFIXES = {
     "fastmcp.server.server": (
@@ -18,8 +19,12 @@ _FULLY_REDACTED_LOGGERS = frozenset(
         "fastmcp.client.mixins.resources",
         "fastmcp.server.context.to_client",
         "mcp.client.streamable_http",
+        "mcp.server.lowlevel.server",
+        "mcp.shared.session",
     }
 )
+_SDK_LOGGER_PREFIXES = ("fastmcp.", "mcp.")
+_FACTORY_MARKER = "_mcp_gateway_redacting_factory"
 
 
 class FastMCPExceptionRedactionFilter(logging.Filter):
@@ -45,6 +50,10 @@ class FastMCPExceptionRedactionFilter(logging.Filter):
 def install_fastmcp_log_redaction() -> None:
     """Install the idempotent dependency-log redaction policy."""
 
+    current_factory = logging.getLogRecordFactory()
+    if not getattr(current_factory, _FACTORY_MARKER, False):
+        logging.setLogRecordFactory(_redacting_record_factory(current_factory))
+
     for logger_name in _SENSITIVE_LOG_PREFIXES.keys() | _FULLY_REDACTED_LOGGERS:
         logger = logging.getLogger(logger_name)
         if not any(
@@ -52,3 +61,22 @@ def install_fastmcp_log_redaction() -> None:
             for item in logger.filters
         ):
             logger.addFilter(FastMCPExceptionRedactionFilter())
+
+
+def _redacting_record_factory(
+    base_factory: Callable[..., logging.LogRecord],
+) -> Callable[..., logging.LogRecord]:
+    """Redact every current and future MCP SDK logger before handlers run."""
+
+    def create_record(*args: object, **kwargs: object) -> logging.LogRecord:
+        record = base_factory(*args, **kwargs)
+        if record.name.startswith(_SDK_LOGGER_PREFIXES):
+            record.msg = "MCP SDK event redacted"
+            record.args = ()
+            record.exc_info = None
+            record.exc_text = None
+            record.stack_info = None
+        return record
+
+    setattr(create_record, _FACTORY_MARKER, True)
+    return create_record
