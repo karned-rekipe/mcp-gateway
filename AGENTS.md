@@ -17,6 +17,7 @@ single endpoint. It owns no business model, database, conversation state or LLM.
   `shopping`.
 - Forward only the explicit header allowlist in `mcp_gateway/request_context.py`.
 - Never log tool arguments, results, bearer tokens or tenant data.
+- Treat resource URIs and downstream exception messages as sensitive input.
 - Never retry a tool call. In particular, a write must execute at most once.
 - A downstream failure must not hide healthy domains. `/ready` reports the
   degraded domain explicitly.

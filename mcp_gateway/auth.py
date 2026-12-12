@@ -11,13 +11,18 @@ from pydantic import AnyHttpUrl
 from mcp_gateway.config import AuthSettings
 
 _CLOCK_SKEW_SECONDS = 30
-_RECIPE_SCOPES = [
-    "recipes:read",
-    "recipes:write",
-    "recipes:image:generate",
-    "recipes:delete",
-    "recipes:admin",
-]
+_DOMAIN_SCOPES = {
+    "recipe": [
+        "recipes:read",
+        "recipes:write",
+        "recipes:image:generate",
+        "recipes:delete",
+        "recipes:admin",
+    ],
+    # Planning and Shopping currently authorize by realm role, without scopes.
+    "planning": [],
+    "shopping": [],
+}
 
 
 class KeycloakJWTVerifier(JWTVerifier):
@@ -47,7 +52,11 @@ class KeycloakJWTVerifier(JWTVerifier):
         return access_token
 
 
-def build_auth_provider(settings: AuthSettings) -> RemoteAuthProvider | None:
+def build_auth_provider(
+    settings: AuthSettings,
+    *,
+    enabled_domains: set[str] | None = None,
+) -> RemoteAuthProvider | None:
     """Build the gateway OAuth provider, or the explicit local bypass."""
 
     if not settings.enabled:
@@ -62,11 +71,17 @@ def build_auth_provider(settings: AuthSettings) -> RemoteAuthProvider | None:
         algorithm="RS256",
         required_role=settings.required_role,
     )
+    domains = enabled_domains or set(_DOMAIN_SCOPES)
+    scopes_supported = [
+        scope
+        for domain in sorted(domains)
+        for scope in _DOMAIN_SCOPES.get(domain, [])
+    ]
     return RemoteAuthProvider(
         token_verifier=verifier,
         authorization_servers=[AnyHttpUrl(settings.issuer_url)],
         base_url=settings.public_base_url,
-        scopes_supported=_RECIPE_SCOPES,
+        scopes_supported=scopes_supported,
         resource_name="Rekipe MCP Gateway",
     )
 

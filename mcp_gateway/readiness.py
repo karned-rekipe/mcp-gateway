@@ -18,6 +18,7 @@ class DownstreamReadiness:
     name: str
     ready: bool
     latency_ms: float
+    probe_ready: bool
     mcp_reachable: bool
     status_code: int | None = None
     error: str | None = None
@@ -83,22 +84,43 @@ class ReadinessChecker:
         downstream: DownstreamSettings,
     ) -> DownstreamReadiness:
         started = perf_counter()
+        probe_task = self._probe_admin(client, downstream)
+        socket_task = self._probe_socket(downstream)
+        (probe_ready, status_code, probe_error), (
+            mcp_reachable,
+            mcp_error,
+        ) = await asyncio.gather(probe_task, socket_task)
+        errors = [item for item in (probe_error, mcp_error) if item is not None]
+        return self._result(
+            downstream.name,
+            started,
+            ready=probe_ready and mcp_reachable,
+            probe_ready=probe_ready,
+            mcp_reachable=mcp_reachable,
+            status_code=status_code,
+            error="+".join(errors) or None,
+        )
+
+    async def _probe_admin(
+        self,
+        client: httpx.AsyncClient,
+        downstream: DownstreamSettings,
+    ) -> tuple[bool, int | None, str | None]:
         try:
             response = await client.get(downstream.readiness_url)
         except httpx.TimeoutException:
-            return self._result(downstream.name, started, error="timeout")
+            return False, None, "timeout"
         except httpx.HTTPError:
-            return self._result(downstream.name, started, error="unreachable")
+            return False, None, "unreachable"
 
-        probe_ready = response.status_code == 200
-        if not probe_ready:
-            return self._result(
-                downstream.name,
-                started,
-                status_code=response.status_code,
-                error="unhealthy_status",
-            )
+        if response.status_code != 200:
+            return False, response.status_code, "unhealthy_status"
+        return True, response.status_code, None
 
+    async def _probe_socket(
+        self,
+        downstream: DownstreamSettings,
+    ) -> tuple[bool, str | None]:
         parsed = urlsplit(downstream.mcp_url)
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
         try:
@@ -108,27 +130,10 @@ class ReadinessChecker:
                 self._settings.readiness_timeout_seconds,
             )
         except TimeoutError:
-            return self._result(
-                downstream.name,
-                started,
-                status_code=response.status_code,
-                error="mcp_timeout",
-            )
+            return False, "mcp_timeout"
         except OSError:
-            return self._result(
-                downstream.name,
-                started,
-                status_code=response.status_code,
-                error="mcp_unreachable",
-            )
-
-        return self._result(
-            downstream.name,
-            started,
-            ready=True,
-            mcp_reachable=True,
-            status_code=response.status_code,
-        )
+            return False, "mcp_unreachable"
+        return True, None
 
     @staticmethod
     async def _default_socket_probe(host: str, port: int, timeout: float) -> None:
@@ -146,6 +151,7 @@ class ReadinessChecker:
         started: float,
         *,
         ready: bool = False,
+        probe_ready: bool = False,
         mcp_reachable: bool = False,
         status_code: int | None = None,
         error: str | None = None,
@@ -154,6 +160,7 @@ class ReadinessChecker:
             name=name,
             ready=ready,
             latency_ms=round((perf_counter() - started) * 1000, 3),
+            probe_ready=probe_ready,
             mcp_reachable=mcp_reachable,
             status_code=status_code,
             error=error,

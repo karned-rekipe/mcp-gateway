@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from time import perf_counter
@@ -39,6 +40,9 @@ class AuditMiddleware(Middleware):
             if getattr(result, "is_error", False):
                 outcome = "error"
             return result
+        except asyncio.CancelledError:
+            outcome = "cancelled"
+            raise
         except Exception:
             outcome = "error"
             raise
@@ -69,7 +73,7 @@ def _component_name(context: MiddlewareContext[Any]) -> str | None:
     if isinstance(name, str):
         return name
     uri = getattr(params, "uri", None)
-    return str(uri) if uri is not None else None
+    return "resource" if uri is not None else None
 
 
 def _domain(component: str | None) -> str | None:

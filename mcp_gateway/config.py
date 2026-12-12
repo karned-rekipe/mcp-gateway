@@ -200,6 +200,10 @@ def _validate_url(value: str, *, variable: str) -> None:
         raise ConfigurationError(f"{variable} must not contain credentials")
     if parsed.fragment:
         raise ConfigurationError(f"{variable} must not contain a fragment")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise ConfigurationError(f"{variable} contains an invalid port") from exc
 
 
 def _positive_float(value: str, *, variable: str) -> float:

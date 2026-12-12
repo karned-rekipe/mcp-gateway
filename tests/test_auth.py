@@ -115,6 +115,38 @@ def test_provider_uses_validated_gateway_resource() -> None:
     assert provider.token_verifier.required_role == "rekipe:mcp-access"
 
 
+def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
+            "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
+            "MCP_GATEWAY_PUBLIC_BASE_URL": (
+                "https://rekipe.example.test/mcp-gateway"
+            ),
+        }
+    )
+
+    planning_only = build_auth_provider(
+        settings.auth,
+        enabled_domains={"planning"},
+    )
+    recipe_and_planning = build_auth_provider(
+        settings.auth,
+        enabled_domains={"recipe", "planning"},
+    )
+
+    assert isinstance(planning_only, RemoteAuthProvider)
+    assert planning_only._scopes_supported == []
+    assert isinstance(recipe_and_planning, RemoteAuthProvider)
+    assert recipe_and_planning._scopes_supported == [
+        "recipes:read",
+        "recipes:write",
+        "recipes:image:generate",
+        "recipes:delete",
+        "recipes:admin",
+    ]
+
+
 def test_provider_is_disabled_only_by_explicit_local_setting() -> None:
     settings = GatewaySettings.from_env({"MCP_GATEWAY_AUTH_DISABLED": "true"})
 

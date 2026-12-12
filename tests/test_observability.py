@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastmcp import Client, FastMCP
+
+from mcp_gateway.composition import build_gateway
+from mcp_gateway.config import GatewaySettings
+from mcp_gateway.observability import AuditMiddleware
+
+
+@pytest.mark.asyncio
+async def test_resource_audit_does_not_log_request_uri(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    context = SimpleNamespace(
+        method="resources/read",
+        message=SimpleNamespace(uri="rekipe://tenant-secret/business-id?token=value"),
+    )
+
+    async def call_next(_: Any) -> object:
+        return object()
+
+    caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
+    await AuditMiddleware().on_message(context, call_next)
+
+    record = json.loads(caplog.records[-1].message)
+    assert record["component"] == "resource"
+    assert "tenant-secret" not in caplog.text
+    assert "business-id" not in caplog.text
+    assert "token=value" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_cancelled_request_is_not_logged_as_success(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    context = SimpleNamespace(
+        method="tools/call",
+        message=SimpleNamespace(name="recipe_controlled_write"),
+    )
+
+    async def call_next(_: Any) -> object:
+        raise asyncio.CancelledError
+
+    caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
+    with pytest.raises(asyncio.CancelledError):
+        await AuditMiddleware().on_message(context, call_next)
+
+    record = json.loads(caplog.records[-1].message)
+    assert record["outcome"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_fastmcp_exception_logs_redact_downstream_error_content(
+    settings: GatewaySettings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    recipe = FastMCP("recipe")
+
+    @recipe.tool(name="failed_read")
+    def failed_read() -> None:
+        raise RuntimeError("tenant-secret downstream payload")
+
+    gateway = build_gateway(
+        settings,
+        targets={
+            "recipe": recipe,
+            "planning": FastMCP("planning"),
+            "shopping": FastMCP("shopping"),
+        },
+    )
+    async with Client(gateway) as client:
+        result = await client.call_tool(
+            "recipe_failed_read",
+            {},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is True
+    error_output = capsys.readouterr().err
+    assert "tenant-secret" not in error_output
+    assert "downstream payload" not in error_output
+    assert "FastMCP component execution failed" in error_output

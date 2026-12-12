@@ -34,15 +34,18 @@ async def test_readiness_reports_each_downstream_and_degraded_state(
 
     assert report.status == "degraded"
     assert body["downstreams"]["recipe"]["ready"] is True  # type: ignore[index]
+    assert body["downstreams"]["recipe"]["probe_ready"] is True  # type: ignore[index]
     assert body["downstreams"]["recipe"]["mcp_reachable"] is True  # type: ignore[index]
     assert body["downstreams"]["planning"] == {  # type: ignore[index]
         "ready": False,
         "latency_ms": body["downstreams"]["planning"]["latency_ms"],  # type: ignore[index]
-        "mcp_reachable": False,
+        "probe_ready": False,
+        "mcp_reachable": True,
         "status_code": 503,
         "error": "unhealthy_status",
     }
     assert body["downstreams"]["shopping"]["error"] == "unreachable"  # type: ignore[index]
+    assert body["downstreams"]["shopping"]["mcp_reachable"] is True  # type: ignore[index]
 
 
 @pytest.mark.asyncio
@@ -97,3 +100,5 @@ async def test_readiness_requires_the_mcp_listener(settings: GatewaySettings) ->
 
     assert report.status == "degraded"
     assert {item.error for item in report.downstreams} == {"mcp_unreachable"}
+    assert all(item.probe_ready for item in report.downstreams)
+    assert not any(item.mcp_reachable for item in report.downstreams)

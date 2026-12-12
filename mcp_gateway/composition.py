@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+import httpx
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider
@@ -13,6 +14,7 @@ from mcp_gateway import __version__
 from mcp_gateway.auth import build_auth_provider
 from mcp_gateway.concurrency import ConcurrencyMiddleware
 from mcp_gateway.config import DownstreamSettings, GatewaySettings
+from mcp_gateway.logging_security import install_fastmcp_log_redaction
 from mcp_gateway.observability import AuditMiddleware
 from mcp_gateway.request_context import forwarded_headers
 
@@ -26,6 +28,7 @@ def build_gateway(
 ) -> FastMCP:
     """Compose enabled downstreams under deterministic namespaces."""
 
+    install_fastmcp_log_redaction()
     gateway = FastMCP(
         "Rekipe MCP Gateway",
         instructions=(
@@ -33,7 +36,10 @@ def build_gateway(
             "servers. Component prefixes identify the owning domain."
         ),
         version=__version__,
-        auth=build_auth_provider(settings.auth),
+        auth=build_auth_provider(
+            settings.auth,
+            enabled_domains={item.name for item in settings.downstreams},
+        ),
         middleware=[AuditMiddleware(), ConcurrencyMiddleware(settings.max_concurrency)],
         mask_error_details=True,
     )
@@ -60,9 +66,11 @@ def _client_factory(
     if isinstance(target, str):
 
         def create_http_client() -> ProxyClient[Any]:
+            allowed_headers = forwarded_headers()
             transport = StreamableHttpTransport(
                 target,
-                headers=forwarded_headers(),
+                headers=allowed_headers,
+                httpx_client_factory=_strict_http_client_factory(allowed_headers),
             )
             return ProxyClient(
                 transport,
@@ -79,6 +87,27 @@ def _client_factory(
             name=f"rekipe-{downstream.name}-proxy",
             timeout=timeout_seconds,
             init_timeout=timeout_seconds,
+        )
+
+    return create_client
+
+
+def _strict_http_client_factory(
+    allowed_headers: Mapping[str, str],
+) -> Callable[..., httpx.AsyncClient]:
+    """Discard transport-merged headers and keep the gateway allowlist."""
+
+    def create_client(**kwargs: Any) -> httpx.AsyncClient:
+        timeout = kwargs.get("timeout") or httpx.Timeout(30.0, read=300.0)
+        auth = kwargs.get("auth")
+        client_kwargs: dict[str, Any] = {
+            "headers": dict(allowed_headers),
+            "timeout": timeout,
+        }
+        if auth is not None:
+            client_kwargs["auth"] = auth
+        return httpx.AsyncClient(
+            **client_kwargs,
         )
 
     return create_client

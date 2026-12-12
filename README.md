@@ -17,7 +17,8 @@ and human approval of write operations belong to that assistant, not here.
 
 Detailed readiness checks both the downstream probe and its MCP TCP listener.
 A domain can therefore be operational for REST while still being reported as
-degraded when its MCP transport is unavailable.
+degraded when its MCP transport is unavailable. The two signals are collected
+independently as `probe_ready` and `mcp_reachable`.
 
 Every downstream is namespaced deterministically:
 
@@ -101,6 +102,15 @@ Cookies, connection headers and every other incoming header are removed. Each
 domain backend remains the authorization authority for its own capabilities.
 The gateway never retries a tool call, so non-idempotent writes are not replayed
 implicitly.
+
+OAuth discovery advertises only scopes implemented by enabled downstreams.
+Recipe currently defines `recipes:*` scopes; Planning and Shopping currently
+authorize by the `rekipe:mcp-access` realm role and therefore add no invented
+scopes to gateway metadata.
+
+Audit records include only static component names, target domain, duration,
+outcome and request ID. Resource URIs, arguments, results and downstream
+exception payloads are redacted from both gateway and FastMCP logs.
 
 In OAuth mode, the Keycloak access token must carry the gateway audience and
 the direct audience required by the targeted domain. Configure those audience

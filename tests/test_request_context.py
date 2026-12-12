@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from fastmcp.client.transports import StreamableHttpTransport
 
-from mcp_gateway.composition import _client_factory
+from mcp_gateway.composition import _client_factory, _strict_http_client_factory
 from mcp_gateway.config import DownstreamSettings
 from mcp_gateway.request_context import (
     forwarded_headers,
@@ -77,3 +78,33 @@ def test_request_id_is_created_outside_http_context(monkeypatch: Any) -> None:
 
     assert set(headers) == {"x-request-id"}
     assert headers["x-request-id"]
+
+
+@pytest.mark.asyncio
+async def test_http_client_discards_transport_merged_headers() -> None:
+    factory = _strict_http_client_factory(
+        {
+            "authorization": "Bearer allowed-token",
+            "x-tenant-uri": "foyer-demo",
+            "x-request-id": "request-123",
+        }
+    )
+    client = factory(
+        headers={
+            "authorization": "Bearer unfiltered-token",
+            "cookie": "session=must-not-leak",
+            "x-forwarded-for": "203.0.113.1",
+        },
+        auth=None,
+        follow_redirects=True,
+    )
+    try:
+        request = client.build_request("POST", "http://recipe:8001/mcp")
+    finally:
+        await client.aclose()
+
+    assert request.headers["authorization"] == "Bearer allowed-token"
+    assert request.headers["x-tenant-uri"] == "foyer-demo"
+    assert request.headers["x-request-id"] == "request-123"
+    assert "cookie" not in request.headers
+    assert "x-forwarded-for" not in request.headers
