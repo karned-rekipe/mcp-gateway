@@ -193,3 +193,29 @@ def test_mcp_sdk_protocol_logs_are_fully_redacted(
     assert "validation-input" not in output
     assert "protocol-payload" not in output
     assert "MCP SDK event redacted" in output
+
+
+def test_root_logger_record_from_mcp_sdk_source_is_redacted() -> None:
+    install_fastmcp_log_redaction()
+    root_logger = logging.getLogger()
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    root_logger.addHandler(handler)
+    try:
+        record = root_logger.makeRecord(
+            "root",
+            logging.WARNING,
+            "/venv/site-packages/mcp/shared/session.py",
+            430,
+            "Malformed notification tenant-secret validation-input",
+            (),
+            None,
+        )
+        root_logger.handle(record)
+    finally:
+        root_logger.removeHandler(handler)
+
+    output = stream.getvalue()
+    assert "tenant-secret" not in output
+    assert "validation-input" not in output
+    assert "MCP SDK event redacted" in output

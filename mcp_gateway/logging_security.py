@@ -24,6 +24,7 @@ _FULLY_REDACTED_LOGGERS = frozenset(
     }
 )
 _SDK_LOGGER_PREFIXES = ("fastmcp.", "mcp.")
+_SDK_SOURCE_SEGMENTS = ("/fastmcp/", "/mcp/")
 _FACTORY_MARKER = "_mcp_gateway_redacting_factory"
 
 
@@ -70,7 +71,10 @@ def _redacting_record_factory(
 
     def create_record(*args: object, **kwargs: object) -> logging.LogRecord:
         record = base_factory(*args, **kwargs)
-        if record.name.startswith(_SDK_LOGGER_PREFIXES):
+        source_path = record.pathname.replace("\\", "/")
+        if record.name.startswith(_SDK_LOGGER_PREFIXES) or any(
+            segment in source_path for segment in _SDK_SOURCE_SEGMENTS
+        ):
             record.msg = "MCP SDK event redacted"
             record.args = ()
             record.exc_info = None
