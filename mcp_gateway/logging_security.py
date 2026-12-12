@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import logging
 
-_FASTMCP_SERVER_LOGGER = "fastmcp.server.server"
-_SENSITIVE_EXCEPTION_PREFIXES = (
-    "Error calling tool ",
-    "Error reading resource ",
-    "Error rendering prompt ",
-    "Error validating tool ",
-)
+_SENSITIVE_LOG_PREFIXES = {
+    "fastmcp.server.server": (
+        "Error calling tool ",
+        "Error reading resource ",
+        "Error rendering prompt ",
+        "Error validating tool ",
+    ),
+    "fastmcp.server.providers.aggregate": ("Error during ",),
+}
 
 
 class FastMCPExceptionRedactionFilter(logging.Filter):
@@ -18,9 +20,8 @@ class FastMCPExceptionRedactionFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
-        if record.name == _FASTMCP_SERVER_LOGGER and message.startswith(
-            _SENSITIVE_EXCEPTION_PREFIXES
-        ):
+        prefixes = _SENSITIVE_LOG_PREFIXES.get(record.name, ())
+        if message.startswith(prefixes):
             record.msg = "FastMCP component execution failed"
             record.args = ()
             record.exc_info = None
@@ -32,8 +33,10 @@ class FastMCPExceptionRedactionFilter(logging.Filter):
 def install_fastmcp_log_redaction() -> None:
     """Install the idempotent dependency-log redaction policy."""
 
-    logger = logging.getLogger(_FASTMCP_SERVER_LOGGER)
-    if not any(
-        isinstance(item, FastMCPExceptionRedactionFilter) for item in logger.filters
-    ):
-        logger.addFilter(FastMCPExceptionRedactionFilter())
+    for logger_name in _SENSITIVE_LOG_PREFIXES:
+        logger = logging.getLogger(logger_name)
+        if not any(
+            isinstance(item, FastMCPExceptionRedactionFilter)
+            for item in logger.filters
+        ):
+            logger.addFilter(FastMCPExceptionRedactionFilter())

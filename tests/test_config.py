@@ -50,6 +50,8 @@ def test_enabled_domains_are_configuration_driven() -> None:
         ("MCP_GATEWAY_RECIPE_URL", "http://example.test:70000/mcp", "invalid port"),
         ("MCP_GATEWAY_RECIPE_URL", "http://example.test:not-a-port/mcp", "invalid port"),
         ("MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS", "0", "greater than zero"),
+        ("MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS", "nan", "finite number"),
+        ("MCP_GATEWAY_READY_TIMEOUT_SECONDS", "inf", "finite number"),
         ("MCP_GATEWAY_READY_TIMEOUT_SECONDS", "invalid", "must be a number"),
         ("MCP_GATEWAY_MAX_CONCURRENCY", "0", "greater than zero"),
         ("MCP_GATEWAY_MAX_CONCURRENCY", "invalid", "must be an integer"),

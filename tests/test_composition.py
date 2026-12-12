@@ -209,7 +209,7 @@ async def test_audit_log_excludes_arguments_results_and_credentials(
             records.append(json.loads(record.message))
 
     tool_record = next(record for record in records if record["method"] == "tools/call")
-    assert tool_record["component"] == "recipe_shared_action"
+    assert tool_record["component"] == "recipe_component"
     assert tool_record["domain"] == "recipe"
     assert tool_record["outcome"] == "success"
     assert "secret-argument" not in caplog.text

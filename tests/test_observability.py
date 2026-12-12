@@ -11,6 +11,7 @@ from fastmcp import Client, FastMCP
 
 from mcp_gateway.composition import build_gateway
 from mcp_gateway.config import GatewaySettings
+from mcp_gateway.logging_security import install_fastmcp_log_redaction
 from mcp_gateway.observability import AuditMiddleware
 
 
@@ -57,6 +58,29 @@ async def test_cancelled_request_is_not_logged_as_success(
 
 
 @pytest.mark.asyncio
+async def test_request_controlled_component_name_is_not_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    context = SimpleNamespace(
+        method="tools/call",
+        message=SimpleNamespace(name="recipe_tenant-secret-business-id"),
+    )
+
+    async def call_next(_: Any) -> object:
+        raise LookupError("unknown tool")
+
+    caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
+    with pytest.raises(LookupError, match="unknown tool"):
+        await AuditMiddleware().on_message(context, call_next)
+
+    record = json.loads(caplog.records[-1].message)
+    assert record["component"] == "recipe_component"
+    assert record["domain"] == "recipe"
+    assert "tenant-secret" not in caplog.text
+    assert "business-id" not in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_fastmcp_exception_logs_redact_downstream_error_content(
     settings: GatewaySettings,
     capsys: pytest.CaptureFixture[str],
@@ -87,3 +111,27 @@ async def test_fastmcp_exception_logs_redact_downstream_error_content(
     assert "tenant-secret" not in error_output
     assert "downstream payload" not in error_output
     assert "FastMCP component execution failed" in error_output
+
+
+def test_fastmcp_provider_lookup_logs_redact_uri_and_error(
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    install_fastmcp_log_redaction()
+    logger = logging.getLogger("fastmcp.server.providers.aggregate")
+    caplog.set_level(logging.DEBUG, logger=logger.name)
+
+    logger.debug(
+        "Error during get_resource(%r) from provider %s: %s",
+        "rekipe://tenant-secret/business-id?token=value",
+        "ProxyProvider(secret-endpoint)",
+        "downstream payload",
+    )
+
+    error_output = capsys.readouterr().err
+    assert "tenant-secret" not in error_output
+    assert "business-id" not in error_output
+    assert "secret-endpoint" not in error_output
+    assert "downstream payload" not in error_output
+    assert "FastMCP component" in error_output
+    assert "execution failed" in error_output

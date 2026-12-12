@@ -71,7 +71,10 @@ def _component_name(context: MiddlewareContext[Any]) -> str | None:
     params = getattr(message, "params", None) or message
     name = getattr(params, "name", None)
     if isinstance(name, str):
-        return name
+        prefix = name.split("_", maxsplit=1)[0]
+        if prefix in KNOWN_DOMAINS:
+            return f"{prefix}_component"
+        return "unknown_component"
     uri = getattr(params, "uri", None)
     return "resource" if uri is not None else None
 

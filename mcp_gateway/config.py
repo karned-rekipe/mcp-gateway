@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
+from math import isfinite
 from urllib.parse import urlsplit
 
 
@@ -211,8 +212,8 @@ def _positive_float(value: str, *, variable: str) -> float:
         parsed = float(value)
     except ValueError as exc:
         raise ConfigurationError(f"{variable} must be a number") from exc
-    if parsed <= 0:
-        raise ConfigurationError(f"{variable} must be greater than zero")
+    if not isfinite(parsed) or parsed <= 0:
+        raise ConfigurationError(f"{variable} must be a finite number greater than zero")
     return parsed
 
 
