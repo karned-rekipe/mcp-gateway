@@ -35,7 +35,10 @@ class AuditMiddleware(Middleware):
         started = perf_counter()
         outcome = "success"
         try:
-            return await call_next(context)
+            result = await call_next(context)
+            if getattr(result, "is_error", False):
+                outcome = "error"
+            return result
         except Exception:
             outcome = "error"
             raise

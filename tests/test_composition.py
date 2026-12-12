@@ -214,3 +214,37 @@ async def test_audit_log_excludes_arguments_results_and_credentials(
     assert tool_record["outcome"] == "success"
     assert "secret-argument" not in caplog.text
     assert "authorization" not in caplog.text.lower()
+
+
+@pytest.mark.asyncio
+async def test_audit_log_marks_downstream_tool_errors(
+    settings: GatewaySettings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    recipe = FastMCP("recipe")
+
+    @recipe.tool(name="failed_read")
+    def failed_read() -> None:
+        raise RuntimeError("controlled failure")
+
+    gateway = build_gateway(
+        replace(settings, downstreams=(settings.downstreams[0],)),
+        targets={"recipe": recipe},
+    )
+    caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
+
+    async with Client(gateway) as client:
+        result = await client.call_tool(
+            "recipe_failed_read",
+            {},
+            raise_on_error=False,
+        )
+
+    assert result.is_error is True
+    records = [
+        json.loads(record.message)
+        for record in caplog.records
+        if record.name == "mcp_gateway.audit"
+    ]
+    tool_record = next(record for record in records if record["method"] == "tools/call")
+    assert tool_record["outcome"] == "error"
