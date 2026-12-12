@@ -13,6 +13,13 @@ _SENSITIVE_LOG_PREFIXES = {
     ),
     "fastmcp.server.providers.aggregate": ("Error during ",),
 }
+_FULLY_REDACTED_LOGGERS = frozenset(
+    {
+        "fastmcp.client.mixins.resources",
+        "fastmcp.server.context.to_client",
+        "mcp.client.streamable_http",
+    }
+)
 
 
 class FastMCPExceptionRedactionFilter(logging.Filter):
@@ -21,8 +28,13 @@ class FastMCPExceptionRedactionFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
         prefixes = _SENSITIVE_LOG_PREFIXES.get(record.name, ())
-        if message.startswith(prefixes):
-            record.msg = "FastMCP component execution failed"
+        replacement: str | None = None
+        if record.name in _FULLY_REDACTED_LOGGERS:
+            replacement = "MCP SDK event redacted"
+        elif message.startswith(prefixes):
+            replacement = "FastMCP component execution failed"
+        if replacement is not None:
+            record.msg = replacement
             record.args = ()
             record.exc_info = None
             record.exc_text = None
@@ -33,7 +45,7 @@ class FastMCPExceptionRedactionFilter(logging.Filter):
 def install_fastmcp_log_redaction() -> None:
     """Install the idempotent dependency-log redaction policy."""
 
-    for logger_name in _SENSITIVE_LOG_PREFIXES:
+    for logger_name in _SENSITIVE_LOG_PREFIXES.keys() | _FULLY_REDACTED_LOGGERS:
         logger = logging.getLogger(logger_name)
         if not any(
             isinstance(item, FastMCPExceptionRedactionFilter)

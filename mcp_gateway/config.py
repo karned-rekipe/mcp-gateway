@@ -123,10 +123,7 @@ def _auth_settings(
     port: int,
 ) -> AuthSettings:
     disabled = _boolean(
-        values.get(
-            "MCP_GATEWAY_AUTH_DISABLED",
-            values.get("REKIPE_AUTH_DISABLED", "false"),
-        ),
+        values.get("MCP_GATEWAY_AUTH_DISABLED", "false"),
         variable="MCP_GATEWAY_AUTH_DISABLED",
     )
     public_base_url = values.get(
@@ -164,6 +161,8 @@ def _auth_settings(
         )
     _validate_url(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
     _validate_url(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
+    _require_https(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
+    _require_https(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
     if not audience:
         raise ConfigurationError("MCP_GATEWAY_AUTH_AUDIENCE must not be empty")
     if not required_role:
@@ -215,6 +214,13 @@ def _positive_float(value: str, *, variable: str) -> float:
     if not isfinite(parsed) or parsed <= 0:
         raise ConfigurationError(f"{variable} must be a finite number greater than zero")
     return parsed
+
+
+def _require_https(value: str, *, variable: str) -> None:
+    if urlsplit(value).scheme != "https":
+        raise ConfigurationError(
+            f"{variable} must use HTTPS when authentication is enabled"
+        )
 
 
 def _positive_int(value: str, *, variable: str) -> int:

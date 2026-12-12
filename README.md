@@ -73,8 +73,8 @@ curl -fsS http://127.0.0.1:8051/ready
 | `MCP_GATEWAY_MAX_CONCURRENCY` | `32` | Maximum concurrent MCP messages |
 | `MCP_GATEWAY_AUTH_DISABLED` | `false` | Explicit local-only OAuth bypass |
 | `MCP_GATEWAY_PUBLIC_BASE_URL` | `http://127.0.0.1:8051` | Public base used in OAuth metadata |
-| `MCP_GATEWAY_AUTH_ISSUER_URL` | — | Keycloak realm issuer, required with OAuth |
-| `MCP_GATEWAY_AUTH_JWKS_URI` | — | Keycloak JWKS URI, required with OAuth |
+| `MCP_GATEWAY_AUTH_ISSUER_URL` | — | HTTPS Keycloak realm issuer, required with OAuth |
+| `MCP_GATEWAY_AUTH_JWKS_URI` | — | HTTPS Keycloak JWKS URI, required with OAuth |
 | `MCP_GATEWAY_AUTH_AUDIENCE` | public `/mcp` URL | Audience required by the gateway |
 | `MCP_GATEWAY_AUTH_REQUIRED_ROLE` | `rekipe:mcp-access` | Required Keycloak realm role |
 
@@ -87,6 +87,8 @@ OAuth is enabled by default. The gateway validates the Keycloak signature,
 issuer, gateway audience, expiration, subject and `rekipe:mcp-access` realm
 role before proxying a request. It neither mints credentials nor widens scopes.
 `MCP_GATEWAY_AUTH_DISABLED=true` is reserved for an explicitly local stack.
+The broader `REKIPE_AUTH_DISABLED` flag is deliberately ignored. When OAuth is
+enabled, both issuer and JWKS URLs must use HTTPS.
 
 For each MCP request the gateway forwards the original bearer token unchanged,
 using only this header allowlist:

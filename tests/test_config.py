@@ -76,6 +76,30 @@ def test_authentication_is_secure_by_default() -> None:
         GatewaySettings.from_env({})
 
 
+def test_global_auth_bypass_does_not_disable_gateway_authentication() -> None:
+    with pytest.raises(ConfigurationError, match="AUTH_ISSUER_URL is required"):
+        GatewaySettings.from_env({"REKIPE_AUTH_DISABLED": "true"})
+
+
+@pytest.mark.parametrize(
+    "variable",
+    ["MCP_GATEWAY_AUTH_ISSUER_URL", "MCP_GATEWAY_AUTH_JWKS_URI"],
+)
+def test_oauth_key_material_endpoints_require_https(variable: str) -> None:
+    values = {
+        "MCP_GATEWAY_AUTH_ISSUER_URL": (
+            "https://keycloak.example.test/realms/rekipe"
+        ),
+        "MCP_GATEWAY_AUTH_JWKS_URI": (
+            "https://keycloak.example.test/realms/rekipe/certs"
+        ),
+    }
+    values[variable] = "http://keycloak.example.test/realms/rekipe"
+
+    with pytest.raises(ConfigurationError, match="must use HTTPS"):
+        GatewaySettings.from_env(values)
+
+
 def test_oauth_settings_are_validated() -> None:
     settings = GatewaySettings.from_env(
         {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import logging
 from types import SimpleNamespace
@@ -135,3 +136,49 @@ def test_fastmcp_provider_lookup_logs_redact_uri_and_error(
     assert "downstream payload" not in error_output
     assert "FastMCP component" in error_output
     assert "execution failed" in error_output
+
+
+@pytest.mark.parametrize(
+    ("logger_name", "level", "message"),
+    [
+        (
+            "fastmcp.client.mixins.resources",
+            logging.DEBUG,
+            "Read resource rekipe://tenant-secret/business-id?token=value",
+        ),
+        (
+            "fastmcp.server.context.to_client",
+            logging.DEBUG,
+            "Notification payload tenant-secret downstream-result",
+        ),
+        (
+            "mcp.client.streamable_http",
+            logging.ERROR,
+            "Failed to parse malformed response containing bearer-secret",
+        ),
+    ],
+)
+def test_mcp_sdk_protocol_logs_are_fully_redacted(
+    logger_name: str,
+    level: int,
+    message: str,
+) -> None:
+    install_fastmcp_log_redaction()
+    logger = logging.getLogger(logger_name)
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    previous_level = logger.level
+    logger.setLevel(level)
+    logger.addHandler(handler)
+    try:
+        logger.log(level, message)
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(previous_level)
+
+    output = stream.getvalue()
+    assert "tenant-secret" not in output
+    assert "business-id" not in output
+    assert "downstream-result" not in output
+    assert "bearer-secret" not in output
+    assert "MCP SDK event redacted" in output
