@@ -20,6 +20,8 @@ async def test_readiness_reports_each_downstream_and_degraded_state(
     async def handler(request: httpx.Request) -> httpx.Response:
         if request.url.port == 9000:
             return httpx.Response(200, json={"status": "ready"})
+        if request.url.port == 9004:
+            return httpx.Response(200, json={"status": "ready"})
         if request.url.port == 9010:
             return httpx.Response(503, json={"status": "not-ready"})
         raise httpx.ConnectError("offline", request=request)
@@ -38,6 +40,7 @@ async def test_readiness_reports_each_downstream_and_degraded_state(
     assert body["downstreams"]["recipe"]["ready"] is True  # type: ignore[index]
     assert body["downstreams"]["recipe"]["probe_ready"] is True  # type: ignore[index]
     assert body["downstreams"]["recipe"]["mcp_reachable"] is True  # type: ignore[index]
+    assert body["downstreams"]["recipe_creator"]["ready"] is True  # type: ignore[index]
     assert body["downstreams"]["planning"] == {  # type: ignore[index]
         "ready": False,
         "latency_ms": body["downstreams"]["planning"]["latency_ms"],  # type: ignore[index]

@@ -82,6 +82,26 @@ async def test_request_controlled_component_name_is_not_logged(
 
 
 @pytest.mark.asyncio
+async def test_recipe_creator_audit_uses_the_specialized_domain(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    context = SimpleNamespace(
+        method="tools/call",
+        message=SimpleNamespace(name="recipe_creator_ai_create_recipe_from_url"),
+    )
+
+    async def call_next(_: Any) -> object:
+        return object()
+
+    caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
+    await AuditMiddleware().on_message(context, call_next)
+
+    record = json.loads(caplog.records[-1].message)
+    assert record["component"] == "recipe_creator_component"
+    assert record["domain"] == "recipe_creator"
+
+
+@pytest.mark.asyncio
 async def test_fastmcp_exception_logs_redact_downstream_error_content(
     settings: GatewaySettings,
     capsys: pytest.CaptureFixture[str],
@@ -96,6 +116,7 @@ async def test_fastmcp_exception_logs_redact_downstream_error_content(
         settings,
         targets={
             "recipe": recipe,
+            "recipe_creator": FastMCP("recipe_creator"),
             "planning": FastMCP("planning"),
             "shopping": FastMCP("shopping"),
         },
