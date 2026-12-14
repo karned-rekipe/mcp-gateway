@@ -55,6 +55,12 @@ curl -fsS http://127.0.0.1:8051/health
 curl -fsS http://127.0.0.1:8051/ready
 ```
 
+## Container image
+
+Version tags publish the multi-architecture image
+`ghcr.io/karned-rekipe/mcp-gateway:<version>`. Pull requests and pushes to
+`main` build the image without publishing it.
+
 ## Configuration
 
 | Variable | Default | Purpose |
