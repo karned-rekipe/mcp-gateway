@@ -4,17 +4,18 @@ Read `../AGENTS.md` in the Rekipe workspace before changing this repository.
 
 ## Responsibility
 
-`mcp-gateway` composes the public MCP servers owned by Recipe, Meal Planner and
-Shopping. It discovers and relays their tools, resources and prompts through a
-single endpoint. It owns no business model, database, conversation state or LLM.
+`mcp-gateway` composes the public MCP servers owned by Recipe, Recipe Creator,
+Meal Planner and Shopping. It discovers and relays their tools, resources and
+prompts through a single endpoint. It owns no business model, database,
+conversation state or LLM.
 
 ## Architecture rules
 
 - Keep downstream ownership intact; never reimplement a domain tool here.
 - All downstream calls use MCP. Readiness probes are the only HTTP calls to
   administrative endpoints.
-- Namespace every downstream deterministically: `recipe`, `planning`,
-  `shopping`.
+- Namespace every downstream deterministically: `recipe`, `recipe_creator`,
+  `planning`, `shopping`.
 - Forward only the explicit header allowlist in `mcp_gateway/request_context.py`.
 - Never log tool arguments, results, bearer tokens or tenant data.
 - Treat resource URIs and downstream exception messages as sensitive input.
