@@ -18,7 +18,7 @@ from mcp_gateway.request_context import (
 )
 
 LOGGER = logging.getLogger("mcp_gateway.audit")
-KNOWN_DOMAINS = frozenset({"recipe", "planning", "shopping"})
+KNOWN_DOMAINS = ("recipe_creator", "planning", "shopping", "recipe")
 
 
 class AuditMiddleware(Middleware):
@@ -71,9 +71,9 @@ def _component_name(context: MiddlewareContext[Any]) -> str | None:
     params = getattr(message, "params", None) or message
     name = getattr(params, "name", None)
     if isinstance(name, str):
-        prefix = name.split("_", maxsplit=1)[0]
-        if prefix in KNOWN_DOMAINS:
-            return f"{prefix}_component"
+        domain = _component_domain(name)
+        if domain is not None:
+            return f"{domain}_component"
         return "unknown_component"
     uri = getattr(params, "uri", None)
     return "resource" if uri is not None else None
@@ -82,5 +82,11 @@ def _component_name(context: MiddlewareContext[Any]) -> str | None:
 def _domain(component: str | None) -> str | None:
     if component is None:
         return None
-    prefix = component.split("_", maxsplit=1)[0]
-    return prefix if prefix in KNOWN_DOMAINS else None
+    return _component_domain(component)
+
+
+def _component_domain(name: str) -> str | None:
+    return next(
+        (domain for domain in KNOWN_DOMAINS if name.startswith(f"{domain}_")),
+        None,
+    )

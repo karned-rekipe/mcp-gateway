@@ -6,6 +6,7 @@ import time
 from typing import Any
 
 from fastmcp.server.auth import AccessToken, JWTVerifier, RemoteAuthProvider
+from fastmcp.server.auth.authorization import AuthContext
 from pydantic import AnyHttpUrl
 
 from mcp_gateway.config import AuthSettings
@@ -19,10 +20,18 @@ _DOMAIN_SCOPES = {
         "recipes:delete",
         "recipes:admin",
     ],
+    "recipe_creator": [
+        "recipes:write",
+        "recipes:image:generate",
+    ],
     # Planning and Shopping currently authorize by realm role, without scopes.
     "planning": [],
     "shopping": [],
 }
+
+_RECIPE_CREATOR_REQUIRED_SCOPES = frozenset(
+    {"recipes:write", "recipes:image:generate"}
+)
 
 
 class KeycloakJWTVerifier(JWTVerifier):
@@ -72,11 +81,13 @@ def build_auth_provider(
         required_role=settings.required_role,
     )
     domains = enabled_domains or set(_DOMAIN_SCOPES)
-    scopes_supported = [
-        scope
-        for domain in sorted(domains)
-        for scope in _DOMAIN_SCOPES.get(domain, [])
-    ]
+    scopes_supported = list(
+        dict.fromkeys(
+            scope
+            for domain in sorted(domains)
+            for scope in _DOMAIN_SCOPES.get(domain, [])
+        )
+    )
     return RemoteAuthProvider(
         token_verifier=verifier,
         authorization_servers=[AnyHttpUrl(settings.issuer_url)],
@@ -84,6 +95,16 @@ def build_auth_provider(
         scopes_supported=scopes_supported,
         resource_name="Rekipe MCP Gateway",
     )
+
+
+def authorize_gateway_component(context: AuthContext) -> bool:
+    """Keep the internal recipe creator behind the user's write/image scopes."""
+
+    if not context.component.name.startswith("recipe_creator_"):
+        return True
+    if context.token is None:
+        return False
+    return _RECIPE_CREATOR_REQUIRED_SCOPES.issubset(context.token.scopes)
 
 
 def _valid_future_date(value: Any, latest: int) -> bool:

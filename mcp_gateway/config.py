@@ -58,6 +58,11 @@ class GatewaySettings:
                 "http://127.0.0.1:8001/mcp",
                 "http://127.0.0.1:9000/ready",
             ),
+            "recipe_creator": (
+                "recipe_creator",
+                "http://127.0.0.1:8004/mcp",
+                "http://127.0.0.1:9004/ready",
+            ),
             "planning": (
                 "planning",
                 "http://127.0.0.1:8011/mcp",
@@ -71,7 +76,7 @@ class GatewaySettings:
         }
 
         downstreams: list[DownstreamSettings] = []
-        for name in ("recipe", "planning", "shopping"):
+        for name in ("recipe", "recipe_creator", "planning", "shopping"):
             if name not in enabled:
                 continue
             namespace, default_mcp_url, default_readiness_url = definitions[name]
@@ -90,7 +95,7 @@ class GatewaySettings:
             )
 
         request_timeout = _positive_float(
-            values.get("MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS", "120"),
+            values.get("MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS", "300"),
             variable="MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS",
         )
         readiness_timeout = _positive_float(
@@ -179,7 +184,7 @@ def _auth_settings(
 
 
 def _enabled_domains(raw: str | None) -> frozenset[str]:
-    known = frozenset({"recipe", "planning", "shopping"})
+    known = frozenset({"recipe", "recipe_creator", "planning", "shopping"})
     if raw is None:
         return known
     enabled = frozenset(part.strip().lower() for part in raw.split(",") if part.strip())

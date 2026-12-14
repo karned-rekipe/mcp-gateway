@@ -8,10 +8,11 @@ from typing import Any
 import httpx
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.server.middleware import AuthMiddleware
 from fastmcp.server.providers.proxy import ProxyClient, ProxyProvider
 
 from mcp_gateway import __version__
-from mcp_gateway.auth import build_auth_provider
+from mcp_gateway.auth import authorize_gateway_component, build_auth_provider
 from mcp_gateway.concurrency import ConcurrencyMiddleware
 from mcp_gateway.config import DownstreamSettings, GatewaySettings
 from mcp_gateway.logging_security import install_fastmcp_log_redaction
@@ -29,18 +30,21 @@ def build_gateway(
     """Compose enabled downstreams under deterministic namespaces."""
 
     install_fastmcp_log_redaction()
+    middleware = [AuditMiddleware(), ConcurrencyMiddleware(settings.max_concurrency)]
+    if settings.auth.enabled:
+        middleware.insert(0, AuthMiddleware(auth=authorize_gateway_component))
     gateway = FastMCP(
         "Rekipe MCP Gateway",
         instructions=(
-            "Unified access to Rekipe Recipe, Meal Planner and Shopping MCP "
-            "servers. Component prefixes identify the owning domain."
+            "Unified access to Rekipe Recipe, Recipe Creator, Meal Planner and "
+            "Shopping MCP servers. Component prefixes identify the owning domain."
         ),
         version=__version__,
         auth=build_auth_provider(
             settings.auth,
             enabled_domains={item.name for item in settings.downstreams},
         ),
-        middleware=[AuditMiddleware(), ConcurrencyMiddleware(settings.max_concurrency)],
+        middleware=middleware,
         mask_error_details=True,
     )
     overrides = targets or {}
