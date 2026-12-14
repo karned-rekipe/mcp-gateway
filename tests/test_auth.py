@@ -1,15 +1,23 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 from authlib.jose import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastmcp.server.auth import RemoteAuthProvider
+from fastmcp.server.auth import AccessToken, RemoteAuthProvider
+from fastmcp.server.auth.authorization import AuthContext
+from fastmcp.utilities.components import FastMCPComponent
 from httpx import ASGITransport, AsyncClient
 
-from mcp_gateway.auth import KeycloakJWTVerifier, build_auth_provider
+from mcp_gateway.auth import (
+    KeycloakJWTVerifier,
+    authorize_gateway_component,
+    build_auth_provider,
+)
 from mcp_gateway.composition import build_gateway
 from mcp_gateway.config import GatewaySettings
 
@@ -145,6 +153,43 @@ def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
         "recipes:delete",
         "recipes:admin",
     ]
+
+    recipe_creator = build_auth_provider(
+        settings.auth,
+        enabled_domains={"recipe_creator"},
+    )
+    assert isinstance(recipe_creator, RemoteAuthProvider)
+    assert recipe_creator._scopes_supported == [
+        "recipes:write",
+        "recipes:image:generate",
+    ]
+
+
+def test_recipe_creator_components_require_write_and_image_scopes() -> None:
+    component = cast(
+        FastMCPComponent,
+        SimpleNamespace(name="recipe_creator_ai_create_recipe_from_url"),
+    )
+    recipe_component = cast(
+        FastMCPComponent,
+        SimpleNamespace(name="recipe_list_recipes"),
+    )
+
+    def context(scopes: list[str], target: FastMCPComponent = component) -> AuthContext:
+        return AuthContext(
+            token=AccessToken(
+                token="opaque",
+                client_id="chat",
+                scopes=scopes,
+            ),
+            component=target,
+        )
+
+    assert not authorize_gateway_component(context(["recipes:write"]))
+    assert authorize_gateway_component(
+        context(["recipes:write", "recipes:image:generate"])
+    )
+    assert authorize_gateway_component(context([], recipe_component))
 
 
 def test_provider_is_disabled_only_by_explicit_local_setting() -> None:

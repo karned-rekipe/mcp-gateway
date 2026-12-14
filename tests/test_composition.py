@@ -20,7 +20,8 @@ async def test_components_are_namespaced_and_routed_to_their_owner(
     settings: GatewaySettings,
 ) -> None:
     servers = {
-        name: make_domain_server(name) for name in ("recipe", "planning", "shopping")
+        name: make_domain_server(name)
+        for name in ("recipe", "recipe_creator", "planning", "shopping")
     }
     gateway = build_gateway(settings, targets=servers)
 
@@ -31,22 +32,25 @@ async def test_components_are_namespaced_and_routed_to_their_owner(
 
         assert [tool.name for tool in tools] == [
             "recipe_shared_action",
+            "recipe_creator_shared_action",
             "planning_shared_action",
             "shopping_shared_action",
         ]
         assert [prompt.name for prompt in prompts] == [
             "recipe_help",
+            "recipe_creator_help",
             "planning_help",
             "shopping_help",
         ]
         assert {str(resource.uri) for resource in resources} == {
             "rekipe://recipe/recipe/summary",
+            "rekipe://recipe_creator/recipe_creator/summary",
             "rekipe://planning/planning/summary",
             "rekipe://shopping/shopping/summary",
         }
         assert all(tool.inputSchema["type"] == "object" for tool in tools)
 
-        for domain in ("recipe", "planning", "shopping"):
+        for domain in ("recipe", "recipe_creator", "planning", "shopping"):
             result = await client.call_tool(
                 f"{domain}_shared_action",
                 {"value": "routed"},
@@ -62,6 +66,7 @@ async def test_unavailable_domain_does_not_hide_healthy_domains(
         settings,
         targets={
             "recipe": make_domain_server("recipe"),
+            "recipe_creator": make_domain_server("recipe_creator"),
             "planning": "http://127.0.0.1:9/mcp",
             "shopping": make_domain_server("shopping"),
         },
@@ -70,7 +75,11 @@ async def test_unavailable_domain_does_not_hide_healthy_domains(
     async with Client(gateway) as client:
         names = {tool.name for tool in await client.list_tools()}
 
-    assert names == {"recipe_shared_action", "shopping_shared_action"}
+    assert names == {
+        "recipe_shared_action",
+        "recipe_creator_shared_action",
+        "shopping_shared_action",
+    }
 
 
 @pytest.mark.asyncio
@@ -110,6 +119,7 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
 ) -> None:
     records: dict[str, list[str]] = {
         "recipe": [],
+        "recipe_creator": [],
         "planning": [],
         "shopping": [],
     }
@@ -138,13 +148,19 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
             assert result.data == 1
         assert records == {
             "recipe": ["issue-60-recipe"],
+        "recipe_creator": ["issue-60-recipe_creator"],
             "planning": ["issue-60-planning"],
             "shopping": ["issue-60-shopping"],
         }
         for domain in records:
             await client.call_tool(f"{domain}_cleanup_write", {})
 
-    assert records == {"recipe": [], "planning": [], "shopping": []}
+    assert records == {
+        "recipe": [],
+        "recipe_creator": [],
+        "planning": [],
+        "shopping": [],
+    }
 
 
 @pytest.mark.asyncio
@@ -192,7 +208,7 @@ async def test_audit_log_excludes_arguments_results_and_credentials(
         settings,
         targets={
             name: make_domain_server(name)
-            for name in ("recipe", "planning", "shopping")
+            for name in ("recipe", "recipe_creator", "planning", "shopping")
         },
     )
     caplog.set_level(logging.INFO, logger="mcp_gateway.audit")
