@@ -11,6 +11,9 @@ def settings() -> GatewaySettings:
     return GatewaySettings.from_env(
         {
             "MCP_GATEWAY_AUTH_DISABLED": "true",
+            "MCP_GATEWAY_ENVIRONMENT": "local",
+            "REKIPE_TENANT_ID": "fc880718-cfc4-57e4-b7c5-2ceaad4199af",
+            "REKIPE_MEMBERSHIP_ID": "8ec10692-f31b-5aba-9771-1b9da653c33e",
             "MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS": "0.2",
             "MCP_GATEWAY_READY_TIMEOUT_SECONDS": "0.1",
         }

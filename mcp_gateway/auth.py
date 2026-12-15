@@ -10,6 +10,8 @@ from fastmcp.server.auth.authorization import AuthContext
 from pydantic import AnyHttpUrl
 
 from mcp_gateway.config import AuthSettings
+from mcp_gateway.request_context import incoming_headers
+from mcp_gateway.tenant_context import TenantContextError, select_tenant_context
 
 _CLOCK_SKEW_SECONDS = 30
 _DOMAIN_SCOPES = {
@@ -21,16 +23,16 @@ _DOMAIN_SCOPES = {
         "recipes:admin",
     ],
     "recipe_creator": [
+        "recipe-agent:invoke",
         "recipes:write",
         "recipes:image:generate",
     ],
-    # Planning and Shopping currently authorize by realm role, without scopes.
-    "planning": [],
-    "shopping": [],
+    "planning": ["planning:read", "planning:write", "planning:admin"],
+    "shopping": ["shopping:read", "shopping:write", "shopping:admin"],
 }
 
 _RECIPE_CREATOR_REQUIRED_SCOPES = frozenset(
-    {"recipes:write", "recipes:image:generate"}
+    {"recipe-agent:invoke", "recipes:write", "recipes:image:generate"}
 )
 
 
@@ -98,12 +100,20 @@ def build_auth_provider(
 
 
 def authorize_gateway_component(context: AuthContext) -> bool:
-    """Keep the internal recipe creator behind the user's write/image scopes."""
+    """Validate membership and keep privileged components behind exact scopes."""
+
+    if context.token is None:
+        return False
+    try:
+        select_tenant_context(
+            context.token.claims,
+            incoming_headers().get("x-rekipe-tenant-id"),
+        )
+    except TenantContextError:
+        return False
 
     if not context.component.name.startswith("recipe_creator_"):
         return True
-    if context.token is None:
-        return False
     return _RECIPE_CREATOR_REQUIRED_SCOPES.issubset(context.token.scopes)
 
 
@@ -119,9 +129,7 @@ def _valid_future_date(value: Any, latest: int) -> bool:
 
 def _valid_expiration(value: Any, now: int) -> bool:
     return (
-        not isinstance(value, bool)
-        and isinstance(value, (int, float))
-        and value > now
+        not isinstance(value, bool) and isinstance(value, (int, float)) and value > now
     )
 
 

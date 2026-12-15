@@ -110,8 +110,7 @@ For each MCP request the gateway forwards the original bearer token unchanged,
 using only this header allowlist:
 
 - `Authorization`
-- `X-Tenant-URI`
-- `X-Tenant-ID`
+- `X-Rekipe-Tenant-Id`
 - `X-Request-ID`
 - `traceparent`
 - `tracestate`
