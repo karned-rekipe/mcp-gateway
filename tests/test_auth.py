@@ -186,7 +186,7 @@ def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
     ]
 
 
-def test_recipe_creator_components_require_write_and_image_scopes() -> None:
+def test_every_gateway_component_requires_its_domain_policy() -> None:
     component = cast(
         FastMCPComponent,
         SimpleNamespace(name="recipe_creator_ai_create_recipe_from_url"),
@@ -211,7 +211,31 @@ def test_recipe_creator_components_require_write_and_image_scopes() -> None:
     assert authorize_gateway_component(
         context(["recipe-agent:invoke", "recipes:write", "recipes:image:generate"])
     )
-    assert authorize_gateway_component(context([], recipe_component))
+    assert not authorize_gateway_component(context([], recipe_component))
+    assert authorize_gateway_component(context(["recipes:read"], recipe_component))
+
+
+def test_catalog_policy_exposes_only_the_scoped_domain() -> None:
+    components = [
+        cast(FastMCPComponent, SimpleNamespace(name="recipe_list_recipes")),
+        cast(FastMCPComponent, SimpleNamespace(name="planning_list_meal_plans")),
+        cast(FastMCPComponent, SimpleNamespace(name="shopping_list_shopping_lists")),
+        cast(FastMCPComponent, SimpleNamespace(name="unknown_tool")),
+    ]
+    token = AccessToken(
+        token="opaque",
+        client_id="chat",
+        scopes=["planning:read"],
+        claims={"sub": "user-123", "rekipe_tenants": _membership_claim()},
+    )
+
+    visible = [
+        component.name
+        for component in components
+        if authorize_gateway_component(AuthContext(token=token, component=component))
+    ]
+
+    assert visible == ["planning_list_meal_plans"]
 
 
 def test_provider_is_disabled_only_by_explicit_local_setting() -> None:

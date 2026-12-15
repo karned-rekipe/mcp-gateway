@@ -31,9 +31,14 @@ _DOMAIN_SCOPES = {
     "shopping": ["shopping:read", "shopping:write", "shopping:admin"],
 }
 
-_RECIPE_CREATOR_REQUIRED_SCOPES = frozenset(
-    {"recipe-agent:invoke", "recipes:write", "recipes:image:generate"}
-)
+_COMPONENT_SCOPE_POLICY = {
+    "recipe_creator": frozenset(
+        {"recipe-agent:invoke", "recipes:write", "recipes:image:generate"}
+    ),
+    "recipe": frozenset({"recipes:read"}),
+    "planning": frozenset({"planning:read"}),
+    "shopping": frozenset({"shopping:read"}),
+}
 
 
 class KeycloakJWTVerifier(JWTVerifier):
@@ -100,7 +105,7 @@ def build_auth_provider(
 
 
 def authorize_gateway_component(context: AuthContext) -> bool:
-    """Validate membership and keep privileged components behind exact scopes."""
+    """Validate membership and apply a fail-closed domain policy to every component."""
 
     if context.token is None:
         return False
@@ -112,9 +117,15 @@ def authorize_gateway_component(context: AuthContext) -> bool:
     except TenantContextError:
         return False
 
-    if not context.component.name.startswith("recipe_creator_"):
-        return True
-    return _RECIPE_CREATOR_REQUIRED_SCOPES.issubset(context.token.scopes)
+    required = _required_component_scopes(context.component.name)
+    return required is not None and required.issubset(context.token.scopes)
+
+
+def _required_component_scopes(component_name: str) -> frozenset[str] | None:
+    for domain in ("recipe_creator", "recipe", "planning", "shopping"):
+        if component_name.startswith(f"{domain}_"):
+            return _COMPONENT_SCOPE_POLICY[domain]
+    return None
 
 
 def _valid_future_date(value: Any, latest: int) -> bool:
