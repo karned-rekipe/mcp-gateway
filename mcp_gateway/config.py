@@ -147,6 +147,11 @@ def _auth_settings(
     audience = values.get("MCP_GATEWAY_AUTH_AUDIENCE", resource_url).strip()
 
     if disabled:
+        environment = values.get("MCP_GATEWAY_ENVIRONMENT", "").strip().lower()
+        if environment != "local" or host not in {"127.0.0.1", "::1", "localhost"}:
+            raise ConfigurationError(
+                "MCP_GATEWAY_AUTH_DISABLED is restricted to a loopback local environment"
+            )
         return AuthSettings(
             enabled=False,
             public_base_url=public_base_url,
@@ -167,7 +172,9 @@ def _auth_settings(
     _validate_url(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
     _validate_url(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
     _require_https(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
-    _require_https(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
+    _require_https_or_cluster_http(
+        jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI"
+    )
     if not audience:
         raise ConfigurationError("MCP_GATEWAY_AUTH_AUDIENCE must not be empty")
     if not required_role:
@@ -217,7 +224,9 @@ def _positive_float(value: str, *, variable: str) -> float:
     except ValueError as exc:
         raise ConfigurationError(f"{variable} must be a number") from exc
     if not isfinite(parsed) or parsed <= 0:
-        raise ConfigurationError(f"{variable} must be a finite number greater than zero")
+        raise ConfigurationError(
+            f"{variable} must be a finite number greater than zero"
+        )
     return parsed
 
 
@@ -226,6 +235,18 @@ def _require_https(value: str, *, variable: str) -> None:
         raise ConfigurationError(
             f"{variable} must use HTTPS when authentication is enabled"
         )
+
+
+def _require_https_or_cluster_http(value: str, *, variable: str) -> None:
+    parsed = urlsplit(value)
+    hostname = parsed.hostname or ""
+    if parsed.scheme == "https":
+        return
+    if parsed.scheme == "http" and hostname.endswith(".svc.cluster.local"):
+        return
+    raise ConfigurationError(
+        f"{variable} must use HTTPS or an internal .svc.cluster.local HTTP URL"
+    )
 
 
 def _default_public_base_url(host: str, port: int) -> str:

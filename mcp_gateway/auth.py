@@ -10,6 +10,8 @@ from fastmcp.server.auth.authorization import AuthContext
 from pydantic import AnyHttpUrl
 
 from mcp_gateway.config import AuthSettings
+from mcp_gateway.request_context import incoming_headers
+from mcp_gateway.tenant_context import TenantContextError, select_tenant_context
 
 _CLOCK_SKEW_SECONDS = 30
 _DOMAIN_SCOPES = {
@@ -21,17 +23,22 @@ _DOMAIN_SCOPES = {
         "recipes:admin",
     ],
     "recipe_creator": [
+        "recipe-agent:invoke",
         "recipes:write",
         "recipes:image:generate",
     ],
-    # Planning and Shopping currently authorize by realm role, without scopes.
-    "planning": [],
-    "shopping": [],
+    "planning": ["planning:read", "planning:write", "planning:admin"],
+    "shopping": ["shopping:read", "shopping:write", "shopping:admin"],
 }
 
-_RECIPE_CREATOR_REQUIRED_SCOPES = frozenset(
-    {"recipes:write", "recipes:image:generate"}
-)
+_COMPONENT_SCOPE_POLICY = {
+    "recipe_creator": frozenset(
+        {"recipe-agent:invoke", "recipes:write", "recipes:image:generate"}
+    ),
+    "recipe": frozenset({"recipes:read"}),
+    "planning": frozenset({"planning:read"}),
+    "shopping": frozenset({"shopping:read"}),
+}
 
 
 class KeycloakJWTVerifier(JWTVerifier):
@@ -98,13 +105,27 @@ def build_auth_provider(
 
 
 def authorize_gateway_component(context: AuthContext) -> bool:
-    """Keep the internal recipe creator behind the user's write/image scopes."""
+    """Validate membership and apply a fail-closed domain policy to every component."""
 
-    if not context.component.name.startswith("recipe_creator_"):
-        return True
     if context.token is None:
         return False
-    return _RECIPE_CREATOR_REQUIRED_SCOPES.issubset(context.token.scopes)
+    try:
+        select_tenant_context(
+            context.token.claims,
+            incoming_headers().get("x-rekipe-tenant-id"),
+        )
+    except TenantContextError:
+        return False
+
+    required = _required_component_scopes(context.component.name)
+    return required is not None and required.issubset(context.token.scopes)
+
+
+def _required_component_scopes(component_name: str) -> frozenset[str] | None:
+    for domain in ("recipe_creator", "recipe", "planning", "shopping"):
+        if component_name.startswith(f"{domain}_"):
+            return _COMPONENT_SCOPE_POLICY[domain]
+    return None
 
 
 def _valid_future_date(value: Any, latest: int) -> bool:
@@ -119,9 +140,7 @@ def _valid_future_date(value: Any, latest: int) -> bool:
 
 def _valid_expiration(value: Any, now: int) -> bool:
     return (
-        not isinstance(value, bool)
-        and isinstance(value, (int, float))
-        and value > now
+        not isinstance(value, bool) and isinstance(value, (int, float)) and value > now
     )
 
 

@@ -97,6 +97,7 @@ async def test_failed_write_is_not_retried(settings: GatewaySettings) -> None:
         GatewaySettings.from_env(
             {
                 "MCP_GATEWAY_AUTH_DISABLED": "true",
+                "MCP_GATEWAY_ENVIRONMENT": "local",
                 "MCP_GATEWAY_ENABLED_DOMAINS": "recipe",
                 "MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS": "0.2",
             }
@@ -148,7 +149,7 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
             assert result.data == 1
         assert records == {
             "recipe": ["issue-60-recipe"],
-        "recipe_creator": ["issue-60-recipe_creator"],
+            "recipe_creator": ["issue-60-recipe_creator"],
             "planning": ["issue-60-planning"],
             "shopping": ["issue-60-shopping"],
         }

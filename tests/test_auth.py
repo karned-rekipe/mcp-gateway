@@ -23,6 +23,22 @@ from mcp_gateway.config import GatewaySettings
 
 ISSUER = "https://keycloak.example.test/realms/rekipe"
 RESOURCE = "https://rekipe.example.test/mcp-gateway/mcp"
+TENANT_ID = "fc880718-cfc4-57e4-b7c5-2ceaad4199af"
+MEMBERSHIP_ID = "8ec10692-f31b-5aba-9771-1b9da653c33e"
+
+
+def _membership_claim() -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "memberships": [
+            {
+                "tenant_id": TENANT_ID,
+                "membership_id": MEMBERSHIP_ID,
+                "roles": ["member"],
+                "version": 1,
+            }
+        ],
+    }
 
 
 @pytest.fixture(scope="module")
@@ -52,6 +68,7 @@ def _token(private_key: bytes, **overrides: object) -> str:
         "exp": now + 300,
         "scope": "recipes:read planning:write",
         "realm_access": {"roles": ["rekipe:mcp-access"]},
+        "rekipe_tenants": _membership_claim(),
     }
     claims.update(overrides)
     encoded = jwt.encode({"alg": "RS256"}, claims, private_key)
@@ -109,9 +126,7 @@ def test_provider_uses_validated_gateway_resource() -> None:
         {
             "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
             "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
-            "MCP_GATEWAY_PUBLIC_BASE_URL": (
-                "https://rekipe.example.test/mcp-gateway"
-            ),
+            "MCP_GATEWAY_PUBLIC_BASE_URL": ("https://rekipe.example.test/mcp-gateway"),
         }
     )
 
@@ -128,9 +143,7 @@ def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
         {
             "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
             "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
-            "MCP_GATEWAY_PUBLIC_BASE_URL": (
-                "https://rekipe.example.test/mcp-gateway"
-            ),
+            "MCP_GATEWAY_PUBLIC_BASE_URL": ("https://rekipe.example.test/mcp-gateway"),
         }
     )
 
@@ -144,9 +157,16 @@ def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
     )
 
     assert isinstance(planning_only, RemoteAuthProvider)
-    assert planning_only._scopes_supported == []
+    assert planning_only._scopes_supported == [
+        "planning:read",
+        "planning:write",
+        "planning:admin",
+    ]
     assert isinstance(recipe_and_planning, RemoteAuthProvider)
     assert recipe_and_planning._scopes_supported == [
+        "planning:read",
+        "planning:write",
+        "planning:admin",
         "recipes:read",
         "recipes:write",
         "recipes:image:generate",
@@ -160,12 +180,13 @@ def test_provider_advertises_scopes_only_for_enabled_scoped_domains() -> None:
     )
     assert isinstance(recipe_creator, RemoteAuthProvider)
     assert recipe_creator._scopes_supported == [
+        "recipe-agent:invoke",
         "recipes:write",
         "recipes:image:generate",
     ]
 
 
-def test_recipe_creator_components_require_write_and_image_scopes() -> None:
+def test_every_gateway_component_requires_its_domain_policy() -> None:
     component = cast(
         FastMCPComponent,
         SimpleNamespace(name="recipe_creator_ai_create_recipe_from_url"),
@@ -181,19 +202,49 @@ def test_recipe_creator_components_require_write_and_image_scopes() -> None:
                 token="opaque",
                 client_id="chat",
                 scopes=scopes,
+                claims={"sub": "user-123", "rekipe_tenants": _membership_claim()},
             ),
             component=target,
         )
 
     assert not authorize_gateway_component(context(["recipes:write"]))
     assert authorize_gateway_component(
-        context(["recipes:write", "recipes:image:generate"])
+        context(["recipe-agent:invoke", "recipes:write", "recipes:image:generate"])
     )
-    assert authorize_gateway_component(context([], recipe_component))
+    assert not authorize_gateway_component(context([], recipe_component))
+    assert authorize_gateway_component(context(["recipes:read"], recipe_component))
+
+
+def test_catalog_policy_exposes_only_the_scoped_domain() -> None:
+    components = [
+        cast(FastMCPComponent, SimpleNamespace(name="recipe_list_recipes")),
+        cast(FastMCPComponent, SimpleNamespace(name="planning_list_meal_plans")),
+        cast(FastMCPComponent, SimpleNamespace(name="shopping_list_shopping_lists")),
+        cast(FastMCPComponent, SimpleNamespace(name="unknown_tool")),
+    ]
+    token = AccessToken(
+        token="opaque",
+        client_id="chat",
+        scopes=["planning:read"],
+        claims={"sub": "user-123", "rekipe_tenants": _membership_claim()},
+    )
+
+    visible = [
+        component.name
+        for component in components
+        if authorize_gateway_component(AuthContext(token=token, component=component))
+    ]
+
+    assert visible == ["planning_list_meal_plans"]
 
 
 def test_provider_is_disabled_only_by_explicit_local_setting() -> None:
-    settings = GatewaySettings.from_env({"MCP_GATEWAY_AUTH_DISABLED": "true"})
+    settings = GatewaySettings.from_env(
+        {
+            "MCP_GATEWAY_AUTH_DISABLED": "true",
+            "MCP_GATEWAY_ENVIRONMENT": "local",
+        }
+    )
 
     assert build_auth_provider(settings.auth) is None
 
@@ -204,9 +255,7 @@ async def test_protected_gateway_advertises_oauth_resource_metadata() -> None:
         {
             "MCP_GATEWAY_AUTH_ISSUER_URL": ISSUER,
             "MCP_GATEWAY_AUTH_JWKS_URI": f"{ISSUER}/protocol/openid-connect/certs",
-            "MCP_GATEWAY_PUBLIC_BASE_URL": (
-                "https://rekipe.example.test/mcp-gateway"
-            ),
+            "MCP_GATEWAY_PUBLIC_BASE_URL": ("https://rekipe.example.test/mcp-gateway"),
         }
     )
     app = build_gateway(settings).http_app(path="/mcp", stateless_http=True)

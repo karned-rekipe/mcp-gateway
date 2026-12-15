@@ -1,0 +1,15 @@
+{
+  "default": "deny",
+  "http": [
+    {"method": "GET", "path": "/health", "access": "anonymous-probe"},
+    {"method": "GET", "path": "/ready", "access": "anonymous-probe"},
+    {"method": "POST", "path": "/mcp", "access": "oauth-resource", "audience": "rekipe-mcp-gateway", "required_role": "rekipe:mcp-access"}
+  ],
+  "downstreams": {
+    "recipe": ["recipes:read", "recipes:write", "recipes:image:generate", "recipes:delete", "recipes:admin"],
+    "recipe_creator": ["recipe-agent:invoke", "recipes:write", "recipes:image:generate"],
+    "planning": ["planning:read", "planning:write", "planning:admin"],
+    "shopping": ["shopping:read", "shopping:write", "shopping:admin"]
+  },
+  "forwarded_headers": ["authorization", "traceparent", "tracestate", "x-request-id", "x-rekipe-tenant-id"]
+}
