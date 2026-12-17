@@ -22,12 +22,14 @@ def test_defaults_enable_all_domains() -> None:
         "recipe_creator",
         "planning",
         "shopping",
+        "media",
     ]
     assert [item.namespace for item in settings.downstreams] == [
         "recipe",
         "recipe_creator",
         "planning",
         "shopping",
+        "media",
     ]
 
 

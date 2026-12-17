@@ -213,6 +213,11 @@ def test_every_gateway_component_requires_its_domain_policy() -> None:
     )
     assert not authorize_gateway_component(context([], recipe_component))
     assert authorize_gateway_component(context(["recipes:read"], recipe_component))
+    platform_component = cast(
+        FastMCPComponent,
+        SimpleNamespace(name="platform_readiness"),
+    )
+    assert authorize_gateway_component(context([], platform_component))
 
 
 def test_catalog_policy_exposes_only_the_scoped_domain() -> None:

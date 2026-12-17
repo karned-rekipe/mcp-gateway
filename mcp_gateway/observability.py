@@ -18,7 +18,14 @@ from mcp_gateway.request_context import (
 )
 
 LOGGER = logging.getLogger("mcp_gateway.audit")
-KNOWN_DOMAINS = ("recipe_creator", "planning", "shopping", "recipe")
+KNOWN_DOMAINS = (
+    "recipe_creator",
+    "planning",
+    "shopping",
+    "recipe",
+    "media",
+    "platform",
+)
 
 
 class AuditMiddleware(Middleware):

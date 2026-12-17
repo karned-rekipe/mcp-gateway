@@ -29,6 +29,8 @@ _DOMAIN_SCOPES = {
     ],
     "planning": ["planning:read", "planning:write", "planning:admin"],
     "shopping": ["shopping:read", "shopping:write", "shopping:admin"],
+    "media": ["media:read", "media:write", "media:generate"],
+    "platform": [],
 }
 
 _COMPONENT_SCOPE_POLICY = {
@@ -38,6 +40,8 @@ _COMPONENT_SCOPE_POLICY = {
     "recipe": frozenset({"recipes:read"}),
     "planning": frozenset({"planning:read"}),
     "shopping": frozenset({"shopping:read"}),
+    "media": frozenset({"media:generate"}),
+    "platform": frozenset(),
 }
 
 
@@ -122,7 +126,14 @@ def authorize_gateway_component(context: AuthContext) -> bool:
 
 
 def _required_component_scopes(component_name: str) -> frozenset[str] | None:
-    for domain in ("recipe_creator", "recipe", "planning", "shopping"):
+    for domain in (
+        "recipe_creator",
+        "recipe",
+        "planning",
+        "shopping",
+        "media",
+        "platform",
+    ):
         if component_name.startswith(f"{domain}_"):
             return _COMPONENT_SCOPE_POLICY[domain]
     return None

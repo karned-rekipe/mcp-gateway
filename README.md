@@ -1,7 +1,7 @@
 # Rekipe MCP Gateway
 
 `mcp-gateway` exposes the MCP capabilities owned by Recipe, Recipe Creator,
-Meal Planner and Shopping through one stable Streamable HTTP endpoint. It is a transparent
+Meal Planner, Shopping and Media through one stable Streamable HTTP endpoint. It is a transparent
 composition layer: it owns no business entity, persists no business data and
 does not contain an LLM.
 
@@ -28,6 +28,8 @@ Every downstream is namespaced deterministically:
 | Recipe Creator | `http://127.0.0.1:8004/mcp` | `recipe_creator_` |
 | Meal Planner | `http://127.0.0.1:8011/mcp` | `planning_` |
 | Shopping | `http://127.0.0.1:8021/mcp` | `shopping_` |
+| Media | `http://127.0.0.1:8030/mcp` | `media_` |
+| Platform | local gateway readiness | `platform_` |
 
 For example, `list_recipes` remains available directly from Recipe and is
 exposed as `recipe_list_recipes` by the gateway. Namespacing all components
@@ -42,7 +44,7 @@ uv sync --frozen --group dev
 MCP_GATEWAY_AUTH_DISABLED=true uv run --frozen python -m mcp_gateway.main
 ```
 
-The four downstream MCP servers must be running. In the Rekipe workspace,
+The five downstream MCP servers must be running. In the Rekipe workspace,
 prefer:
 
 ```bash
@@ -68,7 +70,7 @@ Version tags publish the multi-architecture image
 |---|---|---|
 | `MCP_GATEWAY_HOST` | `127.0.0.1` | Listen address |
 | `MCP_GATEWAY_PORT` | `8051` | MCP and probe port |
-| `MCP_GATEWAY_ENABLED_DOMAINS` | `recipe,recipe_creator,planning,shopping` | Enabled downstreams |
+| `MCP_GATEWAY_ENABLED_DOMAINS` | `recipe,recipe_creator,planning,shopping,media` | Enabled downstreams |
 | `MCP_GATEWAY_RECIPE_URL` | `http://127.0.0.1:8001/mcp` | Recipe MCP URL |
 | `MCP_GATEWAY_RECIPE_READY_URL` | `http://127.0.0.1:9000/ready` | Recipe readiness URL |
 | `MCP_GATEWAY_RECIPE_CREATOR_URL` | `http://127.0.0.1:8004/mcp` | Recipe Creator MCP URL |
@@ -77,6 +79,8 @@ Version tags publish the multi-architecture image
 | `MCP_GATEWAY_PLANNING_READY_URL` | `http://127.0.0.1:9010/ready` | Meal Planner readiness URL |
 | `MCP_GATEWAY_SHOPPING_URL` | `http://127.0.0.1:8021/mcp` | Shopping MCP URL |
 | `MCP_GATEWAY_SHOPPING_READY_URL` | `http://127.0.0.1:9020/ready` | Shopping readiness URL |
+| `MCP_GATEWAY_MEDIA_URL` | `http://127.0.0.1:8030/mcp` | Media MCP URL |
+| `MCP_GATEWAY_MEDIA_READY_URL` | `http://127.0.0.1:8030/ready` | Media readiness URL |
 | `MCP_GATEWAY_REQUEST_TIMEOUT_SECONDS` | `300` | Downstream MCP timeout |
 | `MCP_GATEWAY_READY_TIMEOUT_SECONDS` | `2` | One readiness probe timeout |
 | `MCP_GATEWAY_MAX_CONCURRENCY` | `32` | Maximum concurrent MCP messages |
@@ -123,8 +127,9 @@ implicitly.
 OAuth discovery advertises only scopes implemented by enabled downstreams.
 Recipe and Recipe Creator currently define `recipes:*` scopes. Recipe Creator
 requires both `recipes:write` and `recipes:image:generate`; Planning and
-Shopping currently authorize by the `rekipe:mcp-access` realm role and
-therefore add no invented scopes to gateway metadata.
+Shopping and Media retain their direct scopes. The local
+`platform_readiness` tool only reports bounded operational metadata and still
+requires the gateway role plus a valid tenant membership.
 
 Audit records include only static component names, target domain, duration,
 outcome and request ID. Resource URIs, arguments, results and downstream
@@ -154,8 +159,8 @@ implicitly.
 ## Rollback
 
 Stop the gateway and point the client back to the required direct endpoint:
-Recipe `8001/mcp`, Recipe Creator `8004/mcp`, Meal Planner `8011/mcp` or
-Shopping `8021/mcp`. No business data is stored by the gateway, so rollback has
+Recipe `8001/mcp`, Recipe Creator `8004/mcp`, Meal Planner `8011/mcp`,
+Shopping `8021/mcp` or Media `8030/mcp`. No business data is stored by the gateway, so rollback has
 no data migration or cleanup.
 
 ## Quality checks

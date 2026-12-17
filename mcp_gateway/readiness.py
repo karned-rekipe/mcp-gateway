@@ -86,9 +86,12 @@ class ReadinessChecker:
         started = perf_counter()
         probe_task = self._probe_admin(client, downstream)
         socket_task = self._probe_socket(downstream)
-        (probe_ready, status_code, probe_error), (
-            mcp_reachable,
-            mcp_error,
+        (
+            (probe_ready, status_code, probe_error),
+            (
+                mcp_reachable,
+                mcp_error,
+            ),
         ) = await asyncio.gather(probe_task, socket_task)
         errors = [item for item in (probe_error, mcp_error) if item is not None]
         return self._result(

@@ -21,7 +21,7 @@ async def test_components_are_namespaced_and_routed_to_their_owner(
 ) -> None:
     servers = {
         name: make_domain_server(name)
-        for name in ("recipe", "recipe_creator", "planning", "shopping")
+        for name in ("recipe", "recipe_creator", "planning", "shopping", "media")
     }
     gateway = build_gateway(settings, targets=servers)
 
@@ -30,27 +30,31 @@ async def test_components_are_namespaced_and_routed_to_their_owner(
         prompts = await client.list_prompts()
         resources = await client.list_resources()
 
-        assert [tool.name for tool in tools] == [
+        assert {tool.name for tool in tools} == {
+            "platform_readiness",
             "recipe_shared_action",
             "recipe_creator_shared_action",
             "planning_shared_action",
             "shopping_shared_action",
-        ]
+            "media_shared_action",
+        }
         assert [prompt.name for prompt in prompts] == [
             "recipe_help",
             "recipe_creator_help",
             "planning_help",
             "shopping_help",
+            "media_help",
         ]
         assert {str(resource.uri) for resource in resources} == {
             "rekipe://recipe/recipe/summary",
             "rekipe://recipe_creator/recipe_creator/summary",
             "rekipe://planning/planning/summary",
             "rekipe://shopping/shopping/summary",
+            "rekipe://media/media/summary",
         }
         assert all(tool.inputSchema["type"] == "object" for tool in tools)
 
-        for domain in ("recipe", "recipe_creator", "planning", "shopping"):
+        for domain in ("recipe", "recipe_creator", "planning", "shopping", "media"):
             result = await client.call_tool(
                 f"{domain}_shared_action",
                 {"value": "routed"},
@@ -69,6 +73,7 @@ async def test_unavailable_domain_does_not_hide_healthy_domains(
             "recipe_creator": make_domain_server("recipe_creator"),
             "planning": "http://127.0.0.1:9/mcp",
             "shopping": make_domain_server("shopping"),
+            "media": make_domain_server("media"),
         },
     )
 
@@ -79,6 +84,8 @@ async def test_unavailable_domain_does_not_hide_healthy_domains(
         "recipe_shared_action",
         "recipe_creator_shared_action",
         "shopping_shared_action",
+        "media_shared_action",
+        "platform_readiness",
     }
 
 
@@ -123,6 +130,7 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
         "recipe_creator": [],
         "planning": [],
         "shopping": [],
+        "media": [],
     }
     servers: dict[str, FastMCP] = {}
     for domain in records:
@@ -152,6 +160,7 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
             "recipe_creator": ["issue-60-recipe_creator"],
             "planning": ["issue-60-planning"],
             "shopping": ["issue-60-shopping"],
+            "media": ["issue-60-media"],
         }
         for domain in records:
             await client.call_tool(f"{domain}_cleanup_write", {})
@@ -161,6 +170,7 @@ async def test_controlled_writes_are_routed_once_and_cleaned_up(
         "recipe_creator": [],
         "planning": [],
         "shopping": [],
+        "media": [],
     }
 
 
@@ -209,7 +219,7 @@ async def test_audit_log_excludes_arguments_results_and_credentials(
         settings,
         targets={
             name: make_domain_server(name)
-            for name in ("recipe", "recipe_creator", "planning", "shopping")
+            for name in ("recipe", "recipe_creator", "planning", "shopping", "media")
         },
     )
     caplog.set_level(logging.INFO, logger="mcp_gateway.audit")

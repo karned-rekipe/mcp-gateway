@@ -73,10 +73,15 @@ class GatewaySettings:
                 "http://127.0.0.1:8021/mcp",
                 "http://127.0.0.1:9020/ready",
             ),
+            "media": (
+                "media",
+                "http://127.0.0.1:8030/mcp",
+                "http://127.0.0.1:8030/ready",
+            ),
         }
 
         downstreams: list[DownstreamSettings] = []
-        for name in ("recipe", "recipe_creator", "planning", "shopping"):
+        for name in ("recipe", "recipe_creator", "planning", "shopping", "media"):
             if name not in enabled:
                 continue
             namespace, default_mcp_url, default_readiness_url = definitions[name]
@@ -172,9 +177,7 @@ def _auth_settings(
     _validate_url(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
     _validate_url(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
     _require_https(issuer_url, variable="MCP_GATEWAY_AUTH_ISSUER_URL")
-    _require_https_or_cluster_http(
-        jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI"
-    )
+    _require_https_or_cluster_http(jwks_uri, variable="MCP_GATEWAY_AUTH_JWKS_URI")
     if not audience:
         raise ConfigurationError("MCP_GATEWAY_AUTH_AUDIENCE must not be empty")
     if not required_role:
@@ -191,7 +194,7 @@ def _auth_settings(
 
 
 def _enabled_domains(raw: str | None) -> frozenset[str]:
-    known = frozenset({"recipe", "recipe_creator", "planning", "shopping"})
+    known = frozenset({"recipe", "recipe_creator", "planning", "shopping", "media"})
     if raw is None:
         return known
     enabled = frozenset(part.strip().lower() for part in raw.split(",") if part.strip())

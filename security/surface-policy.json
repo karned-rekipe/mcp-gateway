@@ -9,7 +9,9 @@
     "recipe": ["recipes:read", "recipes:write", "recipes:image:generate", "recipes:delete", "recipes:admin"],
     "recipe_creator": ["recipe-agent:invoke", "recipes:write", "recipes:image:generate"],
     "planning": ["planning:read", "planning:write", "planning:admin"],
-    "shopping": ["shopping:read", "shopping:write", "shopping:admin"]
+    "shopping": ["shopping:read", "shopping:write", "shopping:admin"],
+    "media": ["media:read", "media:write", "media:generate"],
+    "platform": []
   },
   "forwarded_headers": ["authorization", "traceparent", "tracestate", "x-request-id", "x-rekipe-tenant-id"]
 }
