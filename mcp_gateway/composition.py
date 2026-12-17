@@ -17,6 +17,7 @@ from mcp_gateway.concurrency import ConcurrencyMiddleware
 from mcp_gateway.config import DownstreamSettings, GatewaySettings
 from mcp_gateway.logging_security import install_fastmcp_log_redaction
 from mcp_gateway.observability import AuditMiddleware
+from mcp_gateway.readiness import ReadinessChecker
 from mcp_gateway.request_context import forwarded_headers
 
 ClientFactory = Callable[[], ProxyClient[Any]]
@@ -36,8 +37,9 @@ def build_gateway(
     gateway = FastMCP(
         "Rekipe MCP Gateway",
         instructions=(
-            "Unified access to Rekipe Recipe, Recipe Creator, Meal Planner and "
-            "Shopping MCP servers. Component prefixes identify the owning domain."
+            "Unified access to Rekipe Recipe, Recipe Creator, Meal Planner, "
+            "Shopping and Media MCP servers. Component prefixes identify the "
+            "owning domain."
         ),
         version=__version__,
         auth=build_auth_provider(
@@ -47,6 +49,13 @@ def build_gateway(
         middleware=middleware,
         mask_error_details=True,
     )
+
+    @gateway.tool(name="platform_readiness")
+    async def platform_readiness() -> dict[str, object]:
+        """Report bounded operational readiness for every enabled Rekipe domain."""
+
+        return (await ReadinessChecker(settings).check()).as_dict()
+
     overrides = targets or {}
     for downstream in settings.downstreams:
         target = overrides.get(downstream.name, downstream.mcp_url)

@@ -58,8 +58,7 @@ def install_fastmcp_log_redaction() -> None:
     for logger_name in _SENSITIVE_LOG_PREFIXES.keys() | _FULLY_REDACTED_LOGGERS:
         logger = logging.getLogger(logger_name)
         if not any(
-            isinstance(item, FastMCPExceptionRedactionFilter)
-            for item in logger.filters
+            isinstance(item, FastMCPExceptionRedactionFilter) for item in logger.filters
         ):
             logger.addFilter(FastMCPExceptionRedactionFilter())
 

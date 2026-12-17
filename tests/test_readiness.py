@@ -24,6 +24,8 @@ async def test_readiness_reports_each_downstream_and_degraded_state(
             return httpx.Response(200, json={"status": "ready"})
         if request.url.port == 9010:
             return httpx.Response(503, json={"status": "not-ready"})
+        if request.url.port == 8030:
+            return httpx.Response(200, json={"status": "ready"})
         raise httpx.ConnectError("offline", request=request)
 
     transport = httpx.MockTransport(handler)
